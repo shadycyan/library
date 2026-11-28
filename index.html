@@ -212,7 +212,7 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   <div class="pop" id="fn" style="width:300px;max-width:78vw;font-size:14px;line-height:1.45;gap:6px"></div>
   <div class="pop" id="zoom" onclick="closeAll()"></div>
   <button id="jb" onclick="jumpBack()"><i class="k">[B] </i>&#8617; back to where you were</button>
-  <div class="pop" id="more"><button data-a="sq">search in book</button><button data-a="lk">define a word</button><button data-a="hl">highlights</button><button data-a="wl">saved words</button><button data-a="rv">review words</button><button data-a="cm">command&hellip;</button><button data-a="jb">back to where i was</button><button data-a="aw">keep screen on / off</button><button data-a="sb">status bar on / off</button><button data-a="zb">fullscreen</button><button data-a="an">anonymous on / off</button><button data-a="dn">finished on / off</button><button data-a="hb">help</button></div>
+  <div class="pop" id="more"><button data-a="sq">search in book</button><button data-a="lk">define a word</button><button data-a="hl">highlights</button><button data-a="wl">saved words</button><button data-a="rv">review words</button><button data-a="cm">command&hellip;</button><button data-a="jb">back to where i was</button><button data-a="aw">keep screen on / off</button><button data-a="sb">status bar on / off</button><button data-a="zb">fullscreen</button><button data-a="an">anonymous on / off</button><button data-a="dn">finished on / off</button><button data-a="au">audiobook time</button><button data-a="hb">help</button></div>
   <div class="pop" id="hl" style="left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
   <div class="pop" id="sr" style="left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
   <div class="pop" id="pan">
@@ -267,6 +267,7 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   e         finished on/off (also set automatically at 98%)
   s         save the looked-up word   W   saved words
   B         back to where you were (after a jump)   K   keep screen on
+  T         save audiobook time (also :audio 1:23:45)
   R         review saved words (space flips, 1 again / 2 good / 3 easy)
   pdf       + - zoom, w fit width, 0 fit page, j/k/space scroll then roll to the next page,
             h/l turn pages, double-tap or ctrl+wheel to zoom, pinch on a phone
@@ -460,7 +461,7 @@ async function lib(){
   $('#empty').textContent=all.length?'nothing in this filter. press [f] to change it.':'no books yet. drop an epub or pdf anywhere, or press [a].';
   ms.forEach(m=>{const c=document.createElement('div');c.className='card'+(m.anon?' anon':'')+(m.done?' done':'');c.dataset.id=m.id;
     const h=[...dn(m)].reduce((a,ch)=>a+ch.charCodeAt(0),0)%360;const stl={done:'finished',unread:'new',reading:Math.round((m.pct||0)*100)+'%'}[stOf(m)];
-    c.innerHTML=`<div class="cv" style="background:hsl(${h} 25% 38%)">${m.cover&&!m.anon?`<img src="${m.cover}" alt="">`:`<span class="cvt">${esc(dn(m))}</span>`}</div><b>${esc(dn(m))}</b><small>${stl} &middot; ${esc(m.anon?m.type:(m.author||m.type))}</small><div class="bar"><i style="width:${Math.round((m.pct||0)*100)}%"></i></div><button class="an" title="anonymous on/off (p)">[p]</button><button class="dn" title="finished on/off (e)">&#10003;</button><button class="x" title="remove">&times;</button>`;
+    c.innerHTML=`<div class="cv" style="background:hsl(${h} 25% 38%)">${m.cover&&!m.anon?`<img src="${m.cover}" alt="">`:`<span class="cvt">${esc(dn(m))}</span>`}</div><b>${esc(dn(m))}</b><small>${stl}${m.ab!=null?' &middot; \u266a '+tAud(m.ab):''} &middot; ${esc(m.anon?m.type:(m.author||m.type))}</small><div class="bar"><i style="width:${Math.round((m.pct||0)*100)}%"></i></div><button class="an" title="anonymous on/off (p)">[p]</button><button class="dn" title="finished on/off (e)">&#10003;</button><button class="x" title="remove">&times;</button>`;
     c.onclick=()=>openBook(m.id);
     c.querySelector('.an').onclick=e=>{e.stopPropagation();toggleAnon(m.id)};c.querySelector('.dn').onclick=e=>{e.stopPropagation();toggleDone(m.id)};c.querySelector('.x').onclick=async e=>{e.stopPropagation();if(confirm('remove "'+dn(m)+'"?')){await tx('m','readwrite',s=>s.delete(m.id));await tx('d','readwrite',s=>s.delete(m.id));lib()}};
     g.appendChild(c)})}
@@ -469,7 +470,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const ALIASES=['Q3 Budget Review','Meeting Notes','Tax Documents','Lecture Notes','Meal Prep Ideas','Project Plan v3','Invoice Template','Travel Itinerary','Spreadsheet Tips','Garden Planning','Onboarding Guide','Expense Report','Study Schedule','Shopping List','Insurance Policy','Team Handbook'];
 const randAlias=()=>ALIASES[Math.floor(Math.random()*ALIASES.length)];
 const dn=m=>m.anon?(m.alias||'Document'):m.title;
-function showTitle(){$('#tt').textContent=dn(cur);$('#bl').textContent=dn(cur)}
+function showTitle(){$('#tt').textContent=dn(cur);$('#bl').textContent=dn(cur)+(cur.ab!=null?'  \u00b7  \u266a '+tAud(cur.ab):'')}
 async function toggleAnon(id,edit){
   const live=cur&&id===cur.id&&rd.style.display==='flex',m=live?cur:await getM(id);if(!m)return;
   if(edit){const a=prompt('name to show for this book (blank = random):',m.alias||'');if(a===null)return;m.anon=true;m.alias=a.trim()||randAlias()}
@@ -816,7 +817,7 @@ function key(e){
   else if(k==='Escape'){anyPop()?closeAll():back()}else if(k==='t')cycle();else if(k==='m')rd.classList.toggle('ch');else if(k==='z')toggleFS();
   else if(k==='Home'||k==='g')jump(-1);else if(k==='End'||k==='G')jump(1);
   else if(k==='c')$('#tb').click();else if(k==='a')$('#ab').click();else if(k==='b')toggleStat();else if(k==='?')toggleHelp();
-  else if(k==='/')focusSearch();else if(k==='d')openQ('lk');else if(k==='n'&&SR.items.length)gotoRes(SR.i+1,false);else if(k==='N'&&SR.items.length)gotoRes(SR.i-1,false);else if(k==='H')addHL();else if(k==='v')openHL();else if(k==='p')toggleAnon(cur.id);else if(k==='P')toggleAnon(cur.id,true);else if(k==='e')toggleDone(cur.id);else if(k==='s')saveWord();else if(k==='W')openWL();else if(k==='B')jumpBack();else if(k==='K')toggleAwake();else if(k==='R')openReview();else if(k==='0'&&cur.type!=='pdf')resetStyle();else if(k===':')openCmd()
+  else if(k==='/')focusSearch();else if(k==='d')openQ('lk');else if(k==='n'&&SR.items.length)gotoRes(SR.i+1,false);else if(k==='N'&&SR.items.length)gotoRes(SR.i-1,false);else if(k==='H')addHL();else if(k==='v')openHL();else if(k==='p')toggleAnon(cur.id);else if(k==='P')toggleAnon(cur.id,true);else if(k==='e')toggleDone(cur.id);else if(k==='s')saveWord();else if(k==='W')openWL();else if(k==='B')jumpBack();else if(k==='K')toggleAwake();else if(k==='T')setAudio();else if(k==='R')openReview();else if(k==='0'&&cur.type!=='pdf')resetStyle();else if(k===':')openCmd()
   else if(k>='1'&&k<='5')setTheme(THEMES[k-1]);else if(cur.type==='pdf'&&k==='w')setFit('width');else if(cur.type==='pdf'&&k==='0')setFit('page');else if(typo(k)){}
   else if(k==='+'||k==='=')cur.type==='pdf'?zoomBy(1.2):setSize(1);else if(k==='-')cur.type==='pdf'?zoomBy(1/1.2):setSize(-1);
   else h=false;
@@ -876,12 +877,14 @@ async function syncAll(manual){
         if(r&&(r.au||0)>(m.au||0)){m.anon=r.anon;m.alias=r.alias;m.au=r.au;N[m.id]={...N[m.id],anon:r.anon,alias:r.alias,au:r.au};await putM(m)}
         else if((m.au||0)>((r&&r.au)||0))N[m.id]={...N[m.id],anon:m.anon,alias:m.alias,au:m.au};
         if(r&&(r.du||0)>(m.du||0)){m.done=r.done;m.du=r.du;N[m.id]={...N[m.id],done:r.done,du:r.du};await putM(m)}
-        else if((m.du||0)>((r&&r.du)||0))N[m.id]={...N[m.id],done:m.done,du:m.du}}
+        else if((m.du||0)>((r&&r.du)||0))N[m.id]={...N[m.id],done:m.done,du:m.du};
+        if(r&&(r.abu||0)>(m.abu||0)){m.ab=r.ab;m.abu=r.abu;N[m.id]={...N[m.id],ab:r.ab,abu:r.abu};await putM(m)}
+        else if((m.abu||0)>((r&&r.abu)||0))N[m.id]={...N[m.id],ab:m.ab,abu:m.abu};}
       for(const id in R){ // books that only exist remotely
         if(have[id])continue;const r=R[id];ghStat('downloading '+(r.anon?(r.alias||'a book'):r.title)+'…');
         const buf=await ghRaw(r.file);
         await tx('d','readwrite',s=>s.put({id,buf}));
-        await putM({id,type:r.type,title:r.title,author:r.author,added:Date.now(),pct:r.pct,pos:r.pos,ghSynced:true,ghU:r.u,gs:Date.now(),anon:r.anon,alias:r.alias,au:r.au,done:r.done,du:r.du})}
+        await putM({id,type:r.type,title:r.title,author:r.author,added:Date.now(),pct:r.pct,pos:r.pos,ghSynced:true,ghU:r.u,gs:Date.now(),anon:r.anon,alias:r.alias,au:r.au,done:r.done,du:r.du,ab:r.ab,abu:r.abu})}
       if(JSON.stringify(N)!==JSON.stringify(R)){
         try{await ghPut('progress.json',btoa(unescape(encodeURIComponent(JSON.stringify(N,null,2)))),f&&f.sha,'sync progress')}
         catch(err){if(/409|422/.test(err.message)&&attempt===0)continue;throw err}}
@@ -922,7 +925,7 @@ document.addEventListener('keydown',e=>{
   const go=d=>{li=none?0:Math.max(0,Math.min(cs.length-1,li+d));cs.forEach((c,i)=>c.classList.toggle('sel',i===li));cs[li]&&cs[li].scrollIntoView({block:'nearest'})};
   if(k==='l'||k==='ArrowRight')go(1);else if(k==='h'||k==='ArrowLeft')go(-1);
   else if(k==='j'||k==='ArrowDown')go(cols);else if(k==='k'||k==='ArrowUp')go(-cols);
-  else if(k==='Enter'&&!none)cs[li].click();else if(k==='x'&&!none)cs[li].querySelector('.x').click();else if(k==='p'&&!none)toggleAnon(cs[li].dataset.id);else if(k==='P'&&!none)toggleAnon(cs[li].dataset.id,true);else if(k==='e'&&!none)toggleDone(cs[li].dataset.id);else if(k==='f')cycleFilter();else if(k==='W')openWL();else if(k==='R')openReview();else if(k===':'){e.preventDefault();openCmd()}else if(k==='o')cycleSort();
+  else if(k==='Enter'&&!none)cs[li].click();else if(k==='x'&&!none)cs[li].querySelector('.x').click();else if(k==='p'&&!none)toggleAnon(cs[li].dataset.id);else if(k==='P'&&!none)toggleAnon(cs[li].dataset.id,true);else if(k==='e'&&!none)toggleDone(cs[li].dataset.id);else if(k==='f')cycleFilter();else if(k==='W')openWL();else if(k==='T')setAudio();else if(k==='R')openReview();else if(k===':'){e.preventDefault();openCmd()}else if(k==='o')cycleSort();
   else if(k==='a')$('#file').click();else if(k==='s')$('#ghbtn').click();else if(k==='?')toggleHelp();
   else if(k==='t')cycle();else if(k>='1'&&k<='5')setTheme(THEMES[k-1]);else if(k==='Escape')closeAll();else h=false;
   if(h)e.preventDefault()});
@@ -1155,8 +1158,24 @@ function goPct(p){
   else if(book.locations.length()){pushJump();rend.display(book.locations.cfiFromPercentage(Math.max(0,Math.min(1,p/100))))}
   else toast('the page map is still building, try again in a moment')}
 function goPage(n){if(cur.type!=='pdf')return toast('epubs have no fixed pages: use :42% or :ch 3');pushJump();pg=Math.max(1,Math.min(pdf.numPages,Math.round(n)));draw({edge:'start'})}
+/* audiobook time: m.ab = seconds (null = none), m.abu = last edit, synced newest-wins */
+const tAud=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=n=>String(n).padStart(2,'0');return h?h+':'+p(m)+':'+p(x):m+':'+p(x)};
+function parseAud(t){
+  t=(t||'').trim().toLowerCase();if(!t||/^(clear|off|none)$/.test(t))return null;
+  let m=t.match(/^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$/);
+  if(m&&(m[1]||m[2]||m[3]))return(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0);
+  if(/^\d+(:\d{1,2}){1,2}$/.test(t)){const p=t.split(':').map(Number);return p.length===3?p[0]*3600+p[1]*60+p[2]:p[0]*60+p[1]}
+  return NaN}
+async function setAudio(a){
+  const m=await targetBook();if(!m)return;
+  if(a==null){a=prompt('audiobook time (1:23:45 or 1h23m, blank = clear)',m.ab!=null?tAud(m.ab):'');if(a===null)return}
+  const s=parseAud(a);if(Number.isNaN(s))return toast('try 1:23:45 or 1h23m');
+  m.ab=s;m.abu=Date.now();await putM(m);
+  if(cur&&m.id===cur.id&&rd.style.display==='flex')showTitle();
+  await relib();autoSync();toast(s==null?'audiobook time cleared':'audiobook: '+tAud(s))}
 const CMDS=[
  {n:'help',a:['h','?'],u:'',d:'show every key',f:()=>toggleHelp()},
+ {n:'audio',a:['ab','aud'],u:'[1:23:45|clear]',d:'save where you are in the audiobook',f:a=>setAudio(a||undefined)},
  {n:'quit',a:['q','library','lib'],u:'',d:'back to the library',f:()=>{if(rd.style.display==='flex')back()}},
  {n:'open',a:['o'],u:'<title>',d:'open a book by (part of) its title',f:async a=>{
    if(!a)return toast('usage: open <title>');const q=a.toLowerCase(),ms=(await tx('m','readonly',s=>s.getAll())).filter(m=>dn(m).toLowerCase().includes(q));
@@ -1242,7 +1261,7 @@ if(matchMedia('(max-width:760px)').matches){sq.placeholder='search book';$('#lk'
 [sq,$('#lk')].forEach(i=>i.addEventListener('blur',()=>setTimeout(()=>$('#top').classList.remove('qa','qb'),150)));
 $('#mb').onclick=()=>{const m=$('#more'),was=m.classList.contains('o');closeAll();m.classList.toggle('o',!was)};
 $('#more').onclick=e=>{const a=e.target.dataset&&e.target.dataset.a;if(!a)return;$('#more').classList.remove('o');
-  if(a==='sq'||a==='lk')openQ(a);else if(a==='hl')openHL();else if(a==='wl')openWL();else if(a==='rv')openReview();else if(a==='cm')openCmd();else if(a==='jb')jumpBack();else if(a==='aw')toggleAwake();else if(a==='an')toggleAnon(cur.id);else if(a==='dn')toggleDone(cur.id);else $('#'+a).click()};
+  if(a==='sq'||a==='lk')openQ(a);else if(a==='hl')openHL();else if(a==='wl')openWL();else if(a==='rv')openReview();else if(a==='cm')openCmd();else if(a==='jb')jumpBack();else if(a==='aw')toggleAwake();else if(a==='an')toggleAnon(cur.id);else if(a==='dn')toggleDone(cur.id);else if(a==='au')setAudio();else $('#'+a).click()};
 async function doSearch(q){
   const my=++srTok,out=[],pop=$('#sr');closeAll();
   pop.innerHTML='<div class="field">searching…</div>';pop.classList.add('o');
