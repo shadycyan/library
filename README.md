@@ -30,7 +30,7 @@ epub.js 0.3.93 (from jsdelivr: cdnjs only has the old 0.2.x), pdf.js 3.11.174, J
 - pdf: fit to width or whole page, zoom (`+ -`, `:zoom 150`, ctrl+wheel, pinch, double-tap), `j`/`k`/space scroll the page and roll over to the next one, contents from the pdf outline, selectable words (define, save with the sentence), search hits highlighted (`:nohl` clears)
 - highlights on epubs and pdfs: select text, then press `H` or tap the highlight button that appears next to the selection (also in the define popup); `v` lists them, tap a highlight to open the list
 - anonymous books (`p`): alias + plain cover on screen, synced across devices
-- audiobook time (`T`, or `:audio 1:23:45` / `:audio 3h21m`, `:audio clear` removes it): remember where you left off in the audiobook of a book. shows as `♪ 1:23:45` on the library card and bottom-left of the status bar, also in the `⋯` menu on phones. synced
+- audiobook time (`T`, or `:audio 1:23:45` / `:audio 3h21m`, `:audio clear` removes it; `:audio total 12h30m` sets the audiobook's full length, then `:audio ~` (or `~` at the `T` prompt) guesses your position from reading progress, and the prompt pre-fills that guess): remember where you left off in the audiobook of a book. shows as `♪ 1:23:45` on the library card and bottom-left of the status bar, also in the `⋯` menu on phones. synced
 - share target (android, installed pwa only): share an epub/pdf from any app to reader and it is added
 - android back button: closes popups first, then returns to the library, then leaves the app
 - footnotes open in place (tap the note, `show in book` to go there); tap an image to zoom; `B` jumps back to where you were before a search / contents / link jump; the screen stays on while a book is open (`K` toggles)
@@ -40,13 +40,13 @@ epub.js 0.3.93 (from jsdelivr: cdnjs only has the old 0.2.x), pdf.js 3.11.174, J
 - auto-sync: on load, on closing a book, when the tab hides/shows, when back online, every 5 min
 
 ## data
-IndexedDB `books` v3: `m` (metadata: id, type, title, author, cover, pct, pos, `hl` highlights, `anon`/`alias`, `ab` audiobook seconds (`abu` = last edit time), `pc` cached page count, sync fields), `d` (file bytes), `dict` (dictionary), `words` (saved words).
+IndexedDB `books` v3: `m` (metadata: id, type, title, author, cover, pct, pos, `hl` highlights, `anon`/`alias`, `ab` audiobook seconds, `abt` audiobook total length, `abu` last edit time of either, `pc` cached page count, sync fields), `d` (file bytes), `dict` (dictionary), `words` (saved words).
 Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `words.json`.
 
 ## sync rules
 - progress: prompt only if both devices moved since the last sync, otherwise newest wins
 - highlights, anonymous setting, finished state and audiobook time: per item, newest wins, deletes are tombstones, no prompt
-- audiobook time lives in `progress.json` (`ab`, `abu`), no extra repo file; `:audio clear` stores `null` with a new `abu`, so the clear syncs too
+- audiobook time lives in `progress.json` (`ab`, `abt`, `abu`), no extra repo file; `:audio clear` stores `null` with a new `abu`, so the clear syncs too
 - the page count cache (`pc`) is local only, never synced
 - downloads use GitHub's raw media type (the JSON endpoint returns empty content over 1 MB)
 
@@ -68,7 +68,7 @@ Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `words.json`.
 - import books already in the repo; files over ~50 MB (no LFS); backup zip
 - same book added on two devices syncs as two books
 - page count is not synced, each device counts for itself
-- ideas: audiobook `:audio +5m` nudges, guess the audiobook time from reading progress, panic key, more themes, stats, read aloud, more formats
+- ideas: audiobook `:audio +5m` nudges, jump the book to the audiobook position, panic key, more themes, stats, read aloud, more formats
 
 ## working on it
 - Sections are marked `/* library */`, `/* dictionary */`, `/* sync */`, `/* highlights */`, `/* search in book */`, `/* layout */`, `/* oled care */`.

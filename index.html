@@ -267,7 +267,7 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   e         finished on/off (also set automatically at 98%)
   s         save the looked-up word   W   saved words
   B         back to where you were (after a jump)   K   keep screen on
-  T         save audiobook time (also :audio 1:23:45)
+  T         save audiobook time (:audio 1:23:45, :audio total 12h30m, :audio ~ guesses from reading)
   R         review saved words (space flips, 1 again / 2 good / 3 easy)
   pdf       + - zoom, w fit width, 0 fit page, j/k/space scroll then roll to the next page,
             h/l turn pages, double-tap or ctrl+wheel to zoom, pinch on a phone
@@ -878,13 +878,13 @@ async function syncAll(manual){
         else if((m.au||0)>((r&&r.au)||0))N[m.id]={...N[m.id],anon:m.anon,alias:m.alias,au:m.au};
         if(r&&(r.du||0)>(m.du||0)){m.done=r.done;m.du=r.du;N[m.id]={...N[m.id],done:r.done,du:r.du};await putM(m)}
         else if((m.du||0)>((r&&r.du)||0))N[m.id]={...N[m.id],done:m.done,du:m.du};
-        if(r&&(r.abu||0)>(m.abu||0)){m.ab=r.ab;m.abu=r.abu;N[m.id]={...N[m.id],ab:r.ab,abu:r.abu};await putM(m)}
-        else if((m.abu||0)>((r&&r.abu)||0))N[m.id]={...N[m.id],ab:m.ab,abu:m.abu};}
+        if(r&&(r.abu||0)>(m.abu||0)){m.ab=r.ab;m.abt=r.abt;m.abu=r.abu;N[m.id]={...N[m.id],ab:r.ab,abt:r.abt,abu:r.abu};await putM(m)}
+        else if((m.abu||0)>((r&&r.abu)||0))N[m.id]={...N[m.id],ab:m.ab,abt:m.abt,abu:m.abu};}
       for(const id in R){ // books that only exist remotely
         if(have[id])continue;const r=R[id];ghStat('downloading '+(r.anon?(r.alias||'a book'):r.title)+'…');
         const buf=await ghRaw(r.file);
         await tx('d','readwrite',s=>s.put({id,buf}));
-        await putM({id,type:r.type,title:r.title,author:r.author,added:Date.now(),pct:r.pct,pos:r.pos,ghSynced:true,ghU:r.u,gs:Date.now(),anon:r.anon,alias:r.alias,au:r.au,done:r.done,du:r.du,ab:r.ab,abu:r.abu})}
+        await putM({id,type:r.type,title:r.title,author:r.author,added:Date.now(),pct:r.pct,pos:r.pos,ghSynced:true,ghU:r.u,gs:Date.now(),anon:r.anon,alias:r.alias,au:r.au,done:r.done,du:r.du,ab:r.ab,abt:r.abt,abu:r.abu})}
       if(JSON.stringify(N)!==JSON.stringify(R)){
         try{await ghPut('progress.json',btoa(unescape(encodeURIComponent(JSON.stringify(N,null,2)))),f&&f.sha,'sync progress')}
         catch(err){if(/409|422/.test(err.message)&&attempt===0)continue;throw err}}
@@ -1166,16 +1166,27 @@ function parseAud(t){
   if(m&&(m[1]||m[2]||m[3]))return(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0);
   if(/^\d+(:\d{1,2}){1,2}$/.test(t)){const p=t.split(':').map(Number);return p.length===3?p[0]*3600+p[1]*60+p[2]:p[0]*60+p[1]}
   return NaN}
+const guessAud=m=>m.abt?Math.round(Math.max(0,Math.min(1,m.pct||0))*m.abt):null;
 async function setAudio(a){
   const m=await targetBook();if(!m)return;
-  if(a==null){a=prompt('audiobook time (1:23:45 or 1h23m, blank = clear)',m.ab!=null?tAud(m.ab):'');if(a===null)return}
-  const s=parseAud(a);if(Number.isNaN(s))return toast('try 1:23:45 or 1h23m');
-  m.ab=s;m.abu=Date.now();await putM(m);
-  if(cur&&m.id===cur.id&&rd.style.display==='flex')showTitle();
-  await relib();autoSync();toast(s==null?'audiobook time cleared':'audiobook: '+tAud(s))}
+  const live=cur&&m.id===cur.id&&rd.style.display==='flex',done=async msg=>{await putM(m);if(live)showTitle();await relib();autoSync();toast(msg)};
+  if(a==null){
+    const g=guessAud(m);
+    a=prompt('audiobook time (1:23:45 or 1h23m, blank = clear)'+(m.abt?'\n~ = guess from reading progress ('+tAud(m.abt)+' total)':'\nset the total length with: total 12h30m (then ~ can guess)'),m.ab!=null?tAud(m.ab):(g!=null?tAud(g):''));
+    if(a===null)return}
+  a=(a||'').trim();
+  const tm=a.match(/^(?:total|len|length)\s*(.*)$/i);
+  if(tm){ // total length of the audiobook, so the position can be guessed from reading progress
+    const t=parseAud(tm[1]);if(Number.isNaN(t))return toast('try total 12:30:00 or total 12h30m');
+    m.abt=t;m.abu=Date.now();return done(t==null?'audiobook length cleared':'audiobook length: '+tAud(t))}
+  if(/^(~|guess)$/i.test(a)){
+    if(!m.abt)return toast('set the total length first: :audio total 12h30m');
+    const g=guessAud(m);m.ab=g;m.abu=Date.now();return done('guessed from reading ('+Math.round((m.pct||0)*100)+'%): ~'+tAud(g))}
+  const s=parseAud(a);if(Number.isNaN(s))return toast('try 1:23:45, 1h23m, ~ or total 12h');
+  m.ab=s;m.abu=Date.now();return done(s==null?'audiobook time cleared':'audiobook: '+tAud(s))}
 const CMDS=[
  {n:'help',a:['h','?'],u:'',d:'show every key',f:()=>toggleHelp()},
- {n:'audio',a:['ab','aud'],u:'[1:23:45|clear]',d:'save where you are in the audiobook',f:a=>setAudio(a||undefined)},
+ {n:'audio',a:['ab','aud'],u:'[1:23:45|~|total 12h30m|clear]',d:'save audiobook time; ~ guesses it from reading progress',f:a=>setAudio(a||undefined)},
  {n:'quit',a:['q','library','lib'],u:'',d:'back to the library',f:()=>{if(rd.style.display==='flex')back()}},
  {n:'open',a:['o'],u:'<title>',d:'open a book by (part of) its title',f:async a=>{
    if(!a)return toast('usage: open <title>');const q=a.toLowerCase(),ms=(await tx('m','readonly',s=>s.getAll())).filter(m=>dn(m).toLowerCase().includes(q));
