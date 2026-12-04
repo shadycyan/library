@@ -52,7 +52,7 @@ function fakeGitHub() {
   const files = {}; let n = 0;
   const handler = async route => {
     const req = route.request(), u = new URL(req.url()), m = u.pathname.match(/^\/repos\/[^/]+\/[^/]+\/contents\/(.+)$/);
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,PUT' };
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,PUT,DELETE' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (!m) return route.fulfill({ status: 404, headers: cors, body: '{}' });
     const p = decodeURIComponent(m[1]);
@@ -60,11 +60,16 @@ function fakeGitHub() {
       const b = JSON.parse(req.postData()); if (files[p] && b.sha !== files[p].sha) return route.fulfill({ status: 409, headers: cors, body: '{}' });
       files[p] = { content: b.content, sha: 's' + (++n) }; return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ content: { sha: files[p].sha } }) });
     }
+    if (req.method() === 'DELETE') {
+      const b = JSON.parse(req.postData()); if (!files[p]) return route.fulfill({ status: 404, headers: cors, body: '{}' });
+      if (b.sha !== files[p].sha) return route.fulfill({ status: 409, headers: cors, body: '{}' });
+      delete files[p]; return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{}' });
+    }
     if (!files[p]) return route.fulfill({ status: 404, headers: cors, body: '{}' });
     if ((req.headers().accept || '').includes('raw')) return route.fulfill({ status: 200, headers: cors, body: Buffer.from(files[p].content, 'base64') });
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ content: files[p].content, sha: files[p].sha }) });
   };
-  return { files, handler, json: p => files[p] && JSON.parse(Buffer.from(files[p].content, 'base64').toString('utf8')), put: (p, o) => { files[p] = { content: Buffer.from(JSON.stringify(o)).toString('base64'), sha: 's' + (++n) }; } };
+  return { files, handler, putRaw: (p, buf) => { files[p] = { content: buf.toString('base64'), sha: 's' + (++n) }; }, json: p => files[p] && JSON.parse(Buffer.from(files[p].content, 'base64').toString('utf8')), put: (p, o) => { files[p] = { content: Buffer.from(JSON.stringify(o)).toString('base64'), sha: 's' + (++n) }; } };
 }
 
 /* ---------- tiny runner ---------- */
@@ -95,6 +100,17 @@ async function openFile(page, file) {
   const id = await page.evaluate(async () => { const ms = await tx('m', 'readonly', s => s.getAll()); await openBook(ms[ms.length - 1].id); return ms[ms.length - 1].id; });
   await wait(1500); return id;
 }
+// a "device" = its own browser context (own IndexedDB + localStorage), connected to the shared fake repo
+async function device(browser, gh) {
+  const page = await newPage(browser, gh); page.on('dialog', d => d.accept());
+  await page.evaluate(() => { GH = { repo: 'me/books', tok: 'test-token', auto: false }; ghSave(); }); return page;
+}
+async function sync(page) {
+  await page.evaluate(() => syncAll(true)); await page.waitForFunction(() => !syncing, null, { timeout: 60000 });
+  return page.evaluate(() => $('#gh-stat').textContent);
+}
+const books = page => page.evaluate(() => tx('m', 'readonly', s => s.getAll()).then(ms => ms.map(m => ({ id: m.id, fp: m.fp, pct: m.pct, bm: m.bm, hl: m.hl }))));
+async function addBook(page, file) { await page.setInputFiles('#file', file); await page.waitForFunction(() => document.querySelectorAll('.card').length > 0); await wait(300); }
 async function search(page, q) {
   await page.keyboard.press('/'); await wait(200); await page.fill('#sq', q); await page.keyboard.press('Enter');
   await page.waitForFunction(q => SR.q === q && !$('#sr').textContent.startsWith('searching'), q, { timeout: 20000 }); await wait(2500);
@@ -199,6 +215,63 @@ async function search(page, q) {
     ok('newer remote delete removes the local one', local.gone.del === true);
     ok('highlights.json and progress.json still written', !!gh.files['progress.json']);
     await page.close();
+  }
+
+  console.log('sync: deleted books stay deleted on every device');
+  {
+    const gh = fakeGitHub(), A = await device(browser, gh), B = await device(browser, gh);
+    await addBook(A, epub); await sync(A);
+    const id = (await books(A))[0].id, file = 'books/' + id + '.epub';
+    ok('new book id is the file fingerprint', /^[0-9a-f]{32}$/.test(id) && id === (await books(A))[0].fp, id);
+    ok('A uploads the book', !!gh.files[file]);
+    await sync(B); ok('B downloads it', (await books(B)).length === 1);
+    await A.reload(); await wait(800); await A.click('.card .x'); await wait(500);
+    ok('A removes it locally', (await books(A)).length === 0);
+    const st = await sync(A);
+    ok('A sync ok', /^synced/.test(st), st);
+    ok('progress.json keeps a deleted marker', gh.json('progress.json')[id] && gh.json('progress.json')[id].del === true, gh.json('progress.json')[id]);
+    ok('the file under books/ is removed', !gh.files[file]);
+    await sync(B); ok('B removes it too', (await books(B)).length === 0);
+    await sync(B); await sync(A);
+    ok('nobody downloads it again', (await books(A)).length === 0 && (await books(B)).length === 0);
+    await B.reload(); await wait(800); await addBook(B, epub); await sync(B);
+    ok('adding it again later revives it in the repo', gh.json('progress.json')[id] && !gh.json('progress.json')[id].del && !!gh.files[file]);
+    await sync(A); ok('and A gets it back', (await books(A)).length === 1);
+    await A.close(); await B.close();
+  }
+
+  console.log('sync: the same book added on two devices becomes one');
+  {
+    const gh = fakeGitHub(), bytes = fs.readFileSync(epub), now = Date.now();
+    // two copies uploaded by an older version: random ids, no fingerprints, different progress and marks
+    gh.putRaw('books/aaa-old.epub', bytes); gh.putRaw('books/bbb-old.epub', bytes);
+    gh.put('progress.json', {
+      'aaa-old': { title: 'Test Book', type: 'epub', file: 'books/aaa-old.epub', pct: .2, pos: null, u: now - 5000 },
+      'bbb-old': { title: 'Test Book', type: 'epub', file: 'books/bbb-old.epub', pct: .7, pos: null, u: now - 1000, done: true, du: now - 1000 } });
+    gh.put('bookmarks.json', { 'bbb-old': { b1: { cfi: 'epubcfi(/6/4!/4/2/1:0)', text: 'from bbb', t: 1, u: 1 } } });
+    gh.put('highlights.json', { 'aaa-old': { h1: { cfi: 'epubcfi(/6/4!/4/4,/1:0,/1:5)', text: 'from aaa', t: 1, u: 1 } } });
+    // a third device adds the same file fresh (fingerprint id) and bookmarks something before its first sync
+    const C = await device(browser, gh); await addBook(C, epub);
+    await C.evaluate(async () => { const m = (await tx('m', 'readonly', s => s.getAll()))[0]; m.bm = { c1: { cfi: 'epubcfi(/6/2!/4/2/1:0)', text: 'from c', t: 2, u: 2 } }; await putM(m); });
+    const st = await sync(C);
+    ok('sync ok', /^synced/.test(st), st);
+    const cb = await books(C), P = gh.json('progress.json');
+    ok('C ends up with one book, under the id the repo already had', cb.length === 1 && cb[0].id === 'aaa-old', cb.map(b => b.id));
+    ok('the other repo copy is marked merged into it', P['bbb-old'] && P['bbb-old'].del && P['bbb-old'].to === 'aaa-old', P['bbb-old']);
+    ok('only one file left under books/', !!gh.files['books/aaa-old.epub'] && !gh.files['books/bbb-old.epub'] && Object.keys(gh.files).filter(f => f.startsWith('books/')).length === 1, Object.keys(gh.files));
+    ok('newest progress wins (70%), finished state carried over', cb[0].pct === .7 && P['aaa-old'].pct === .7 && P['aaa-old'].done === true, { local: cb[0].pct, repo: P['aaa-old'] });
+    ok('bookmarks from both copies and from C are merged', cb[0].bm && cb[0].bm.b1 && cb[0].bm.c1, cb[0].bm);
+    ok('highlights kept', cb[0].hl && cb[0].hl.h1);
+    const BM = gh.json('bookmarks.json');
+    ok('bookmarks.json holds them under the kept id only', !BM['bbb-old'] && BM['aaa-old'] && BM['aaa-old'].b1 && BM['aaa-old'].c1, BM);
+    ok('repo entry now carries the fingerprint', P['aaa-old'].fp === cb[0].fp && !!cb[0].fp);
+    // a device still holding the merged-away copy (old random id, no fingerprint) follows on its next sync
+    const D = await device(browser, gh); await addBook(D, epub);
+    await D.evaluate(async () => { const m = (await tx('m', 'readonly', s => s.getAll()))[0]; const n = await renameBook(m, 'bbb-old'); delete n.fp; n.ghSynced = true; await putM(n); });
+    await sync(D); const db = await books(D);
+    ok('an old copy under the merged-away id becomes the kept book', db.length === 1 && db[0].id === 'aaa-old' && db[0].bm && db[0].bm.c1, db.map(b => b.id));
+    ok('still one file under books/', Object.keys(gh.files).filter(f => f.startsWith('books/')).length === 1, Object.keys(gh.files));
+    await C.close(); await D.close();
   }
 
   console.log('pdf: bookmarks');

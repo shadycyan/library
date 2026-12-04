@@ -44,10 +44,14 @@ epub.js 0.3.93, pdf.js 3.11.174, JSZip 3.10.1, all served from `lib/` (unmodifie
 - auto-sync: on load, on closing a book, when the tab hides/shows, when back online, every 5 min
 
 ## data
-IndexedDB `books` v3: `m` (metadata: id, type, title, author, cover, pct, pos, `hl` highlights, `bm` bookmarks, `anon`/`alias`, `ab` audiobook seconds, `abt` audiobook total length, `abu` last edit time of either, `pc` cached page count, sync fields), `d` (file bytes), `dict` (dictionary), `words` (saved words).
+IndexedDB `books` v3: `m` (metadata: id, type, title, author, cover, pct, pos, `hl` highlights, `bm` bookmarks, `fp` file fingerprint, `anon`/`alias`, `ab` audiobook seconds, `abt` audiobook total length, `abu` last edit time of either, `pc` cached page count, sync fields), `d` (file bytes), `dict` (dictionary), `words` (saved words).
+Books deleted on this device: localStorage `rdel` (id -> `{u, fp}`), kept so sync never downloads them again.
 Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `bookmarks.json`, `words.json`.
 
 ## sync rules
+- book identity: a book's id is its fingerprint, the first 32 hex digits of the file's sha-256, so the same file added on two devices is one book. books added before this keep their random id and get `fp` filled in at the next sync; repo entries in `progress.json` carry `fp` and `ad` (when the book was added)
+- duplicates (the same file under several ids, from before fingerprints): merged into one book at sync. the smallest id the repo already has is kept, so every device picks the same one. the others become `{del:true, to:<kept id>}` in `progress.json`, their files under `books/` are deleted, progress merges newest-wins, finished / anonymous / audiobook time newest-wins, highlights and bookmarks per item (their repo entries move to the kept id). a device still holding a merged-away copy renames or merges it at its next sync. repo copies with no `fp` yet (uploaded by an older version) are downloaded once to fingerprint them
+- deleting a book: removed on this device, then at sync it becomes `{del:true, u, fp}` in `progress.json` and its file under `books/` is deleted. other devices delete their copy and never download it again. a delete beats any copy added before it; adding the file again afterwards (on any device) brings it back everywhere. a book open in the reader is left alone until the next sync after it is closed
 - progress: prompt only if both devices moved since the last sync, otherwise newest wins
 - highlights, bookmarks, anonymous setting, finished state and audiobook time: per item, newest wins, deletes are tombstones, no prompt
 - audiobook time lives in `progress.json` (`ab`, `abt`, `abu`), no extra repo file; `:audio clear` stores `null` with a new `abu`, so the clear syncs too
@@ -75,13 +79,12 @@ Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `bookmarks.json`, 
 
 ## not done
 - import books already in the repo; files over ~50 MB (no LFS); backup zip
-- same book added on two devices syncs as two books
 - page count is not synced, each device counts for itself
 - ideas: audiobook `:audio +5m` nudges, jump the book to the audiobook position, panic key, more themes, stats, read aloud, more formats
 
 ## working on it
 - Sections are marked `/* library */`, `/* dictionary */`, `/* sync */`, `/* highlights */`, `/* bookmarks */`, `/* search in book */`, `/* layout */`, `/* oled care */`.
 - After edits, syntax-check the inline script (extract it, run `node --check`).
-- Browser tests: `node tests/reader.test.js` (needs Playwright and its Chromium: `npm i -g playwright && npx playwright install chromium`). It opens `index.html` from disk with no server, makes its own test epub and pdf, cuts off the network and fakes the GitHub API in memory. Covers: search jumps at two window sizes, repeat-search chapter skipping, resize-and-back and text size changes keeping your place, epub and pdf bookmarks (ribbon, list, delete), bookmark sync merging, and that no cdn is requested. Takes about 2 minutes; exits non-zero on a failure.
+- Browser tests: `node tests/reader.test.js` (needs Playwright and its Chromium: `npm i -g playwright && npx playwright install chromium`). It opens `index.html` from disk with no server, makes its own test epub and pdf, cuts off the network and fakes the GitHub API in memory. Covers: search jumps at two window sizes, repeat-search chapter skipping, resize-and-back and text size changes keeping your place, epub and pdf bookmarks (ribbon, list, delete), bookmark sync merging, deleted books staying deleted across two devices (and coming back when re-added), duplicate books merging into one, and that no cdn is requested. Takes about 3 minutes; exits non-zero on a failure.
 - Opened from `file://`, pdf.js can't start its worker and runs it on the main thread instead; that is fine for tests. A real epub to try by hand: `futurepress/epub.js` `test/fixtures/alice.epub`.
 - Still untested on a real phone: the integer box, tap-to-show-bar, and the page counter.

@@ -484,7 +484,7 @@ async function lib(){
     const h=[...dn(m)].reduce((a,ch)=>a+ch.charCodeAt(0),0)%360;const stl={done:'finished',unread:'new',reading:Math.round((m.pct||0)*100)+'%'}[stOf(m)];
     c.innerHTML=`<div class="cv" style="background:hsl(${h} 25% 38%)">${m.cover&&!m.anon?`<img src="${m.cover}" alt="">`:`<span class="cvt">${esc(dn(m))}</span>`}</div><b>${esc(dn(m))}</b><small>${stl}${m.ab!=null?' &middot; \u266a '+tAud(m.ab):''} &middot; ${esc(m.anon?m.type:(m.author||m.type))}</small><div class="bar"><i style="width:${Math.round((m.pct||0)*100)}%"></i></div><button class="an" title="anonymous on/off (p)">[p]</button><button class="dn" title="finished on/off (e)">&#10003;</button><button class="x" title="remove">&times;</button>`;
     c.onclick=()=>openBook(m.id);
-    c.querySelector('.an').onclick=e=>{e.stopPropagation();toggleAnon(m.id)};c.querySelector('.dn').onclick=e=>{e.stopPropagation();toggleDone(m.id)};c.querySelector('.x').onclick=async e=>{e.stopPropagation();if(confirm('remove "'+dn(m)+'"?')){await tx('m','readwrite',s=>s.delete(m.id));await tx('d','readwrite',s=>s.delete(m.id));lib()}};
+    c.querySelector('.an').onclick=e=>{e.stopPropagation();toggleAnon(m.id)};c.querySelector('.dn').onclick=e=>{e.stopPropagation();toggleDone(m.id)};c.querySelector('.x').onclick=async e=>{e.stopPropagation();if(confirm('remove "'+dn(m)+'"?')){await tx('m','readwrite',s=>s.delete(m.id));await tx('d','readwrite',s=>s.delete(m.id));DEL[m.id]={u:Date.now(),fp:m.fp||null};delSave();lib();autoSync()}};
     g.appendChild(c)})}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* anonymous books: the shown name + generic cover replace the real ones everywhere on screen. real title is kept for un-hiding */
@@ -540,12 +540,21 @@ async function fillCovers(){ // backfill: any book without a cover (e.g. just do
       if(cv.cover)fresh.cover=cv.cover;fresh.cvTried=true;await putM(fresh);any=true}
   }catch(e){}
   filling=false;if(any)lib()}
+/* book identity: a book's fingerprint (fp) is the start of its file's sha-256. new books use it as their id, so the same file added on two
+   devices is the same book; older books keep their random id and get m.fp filled in at sync (see syncBooks) */
+async function fpOf(buf){try{const h=await crypto.subtle.digest('SHA-256',buf);return[...new Uint8Array(h)].slice(0,16).map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return null}}
+/* books deleted on this device: id -> {u, fp}. kept so sync can tell the repo, and so the book is never downloaded again */
+let DEL={};try{DEL=JSON.parse(localStorage.getItem('rdel')||'{}')}catch(e){}
+const delSave=()=>{try{localStorage.setItem('rdel',JSON.stringify(DEL))}catch(e){}};
 async function addFiles(fs){
   for(const f of fs){
     try{
       const buf=await f.arrayBuffer(),pdf=/\.pdf$/i.test(f.name);
       if(!pdf&&!/\.epub$/i.test(f.name)){toast('skipped '+f.name);continue}
-      const m={id:crypto.randomUUID(),type:pdf?'pdf':'epub',title:f.name.replace(/\.\w+$/,''),added:Date.now(),pct:0};
+      const fp=await fpOf(buf),id=fp||crypto.randomUUID();
+      if(fp){const ex=(await getM(fp))||(await tx('m','readonly',s=>s.getAll())).find(x=>x.fp===fp);if(ex){toast('already in the library: '+dn(ex));continue}}
+      if(DEL[id]){delete DEL[id];delSave()} // added again after a delete: the new copy wins at the next sync
+      const m={id,fp,type:pdf?'pdf':'epub',title:f.name.replace(/\.\w+$/,''),added:Date.now(),pct:0};
       const cv=await coverOf(buf,m.type);if(cv.cover)m.cover=cv.cover;if(cv.title)m.title=cv.title;if(cv.author)m.author=cv.author;m.cvTried=true;
       await tx('d','readwrite',s=>s.put({id:m.id,buf}));await putM(m)
     }catch(e){toast('could not add '+f.name)}
@@ -889,6 +898,7 @@ async function ghGet(path){const r=await ghApi(path);if(r.status===404)return nu
 async function ghPut(path,b64,sha,msg){
   const r=await ghApi(path,{method:'PUT',body:JSON.stringify({message:msg||('update '+path),content:b64,branch:GH.branch||'main',...(sha?{sha}:{})})});
   if(!r.ok)throw new Error('gh put '+r.status+' '+path);return r.json()}
+async function ghDel(path){const f=await ghGet(path);if(!f)return;const r=await ghApi(path,{method:'DELETE',body:JSON.stringify({message:'remove '+path,sha:f.sha,branch:GH.branch||'main'})});if(!r.ok&&r.status!==404)throw new Error('gh delete '+r.status+' '+path)}
 function ab2b64(buf){const b=new Uint8Array(buf);let s='';const chunk=0x8000;for(let i=0;i<b.length;i+=chunk)s+=String.fromCharCode(...b.subarray(i,i+chunk));return btoa(s)}
 function b642ab(b64){const s=atob(b64.replace(/\n/g,''));const b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b.buffer}
 $('#ghbtn').onclick=()=>{closePops();$('#ghpan').classList.toggle('o');syncUI();if(GH.repo)$('#gh-repo').value=GH.repo;if(GH.tok)$('#gh-tok').value=GH.tok};
@@ -899,6 +909,73 @@ let syncing=false,syncT;
 const autoOn=()=>GH.auto!==false,syncUI=()=>$('#gh-auto').classList.toggle('on',autoOn());
 const autoSync=()=>{if(autoOn()&&GH.repo&&GH.tok&&navigator.onLine){clearTimeout(syncT);syncT=setTimeout(()=>syncAll(false),1500)}};
 const fmtT=t=>t?new Date(t).toLocaleString():'unknown';
+/* book identity + deletes, run at the start of every sync, before progress:
+   - books deleted here become tombstones in progress.json {del,u,fp}, and their file under books/ is removed. a tombstone beats any copy
+     added before it (m.added here, r.ad in the repo), so nothing comes back; adding the file again after the delete revives it everywhere.
+   - the same file under several ids (added on two devices before ids were fingerprints) becomes one book: the smallest id the repo
+     already has wins, so every device picks the same one. the others become tombstones {del,to:<id>}, their files are removed, and
+     progress (newest wins), highlights and bookmarks (per item) merge. MOVED (old id -> id) lets syncPer move their repo entries too */
+let MOVED={};
+const isOpen=id=>!!(cur&&cur.id===id&&rd.style.display==='flex');
+const newer=(a,b,k)=>(a[k]||0)>(b[k]||0);
+function mergeBook(a,b){ // fold local book b into a
+  if(newer(b,a,'pu')){a.pos=b.pos;a.pct=b.pct;a.pu=b.pu}
+  for(const k of['hl','bm']){const A=a[k]=a[k]||{},B=b[k]||{};for(const i in B)if(!A[i]||newer(B[i],A[i],'u'))A[i]=B[i]}
+  if(newer(b,a,'au')){a.anon=b.anon;a.alias=b.alias;a.au=b.au}
+  if(newer(b,a,'du')){a.done=b.done;a.du=b.du}
+  if(newer(b,a,'abu')){a.ab=b.ab;a.abt=b.abt;a.abu=b.abu}
+  a.opened=Math.max(a.opened||0,b.opened||0);a.added=Math.max(a.added||0,b.added||0)}
+function mergeEntry(a,b){ // fold repo progress entry b into a
+  if(newer(b,a,'u')){a.pos=b.pos;a.pct=b.pct;a.u=b.u}
+  if(newer(b,a,'au')){a.anon=b.anon;a.alias=b.alias;a.au=b.au}
+  if(newer(b,a,'du')){a.done=b.done;a.du=b.du}
+  if(newer(b,a,'abu')){a.ab=b.ab;a.abt=b.abt;a.abu=b.abu}
+  a.ad=Math.max(a.ad||0,b.ad||0)}
+function adopt(m,r){ // a merged or renamed book against its repo entry: newest position wins, never a conflict prompt
+  if(!r||r.del){m.ghSynced=false;m.gs=0;return}
+  m.ghSynced=true;m.ghU=r.u;
+  if(!newer(m,r,'pu')||!m.pu){m.pos=r.pos;m.pct=r.pct;m.gs=Date.now()}else m.gs=0}
+async function dropBook(id){await tx('m','readwrite',s=>s.delete(id));await tx('d','readwrite',s=>s.delete(id))}
+async function renameBook(m,id){
+  const d=await tx('d','readonly',s=>s.get(m.id)),n={...m,id};
+  await tx('d','readwrite',s=>s.put({id,buf:d.buf}));await putM(n);await dropBook(m.id);return n}
+async function syncBooks(R,N,BUFS){
+  const now=Date.now(),live=id=>R[id]&&!R[id].del?R[id]:null,chase=(X,id)=>{for(let k=0;k<9&&X[id]&&X[id].del&&X[id].to;k++)id=X[id].to;return id};
+  let ms=(await tx('m','readonly',s=>s.getAll())).map(m=>isOpen(m.id)?cur:m);
+  for(const m of ms)if(!m.fp){const d=await tx('d','readonly',s=>s.get(m.id));if(d&&d.buf){m.fp=await fpOf(d.buf);if(m.fp)await putM(m)}}
+  // deleted here -> tombstone + remove the file
+  for(const id in DEL){const r=R[id];
+    if(live(id)&&(r.ad||0)>DEL[id].u){delete DEL[id];continue} // added again somewhere after the delete: it comes back
+    if(r&&r.del)continue;
+    N[id]={del:true,u:DEL[id].u,fp:DEL[id].fp||(r&&r.fp)||null};
+    if(r&&r.file){ghStat('removing '+(r.anon?(r.alias||'a book'):r.title)+'…');await ghDel(r.file)}
+    R[id]={...N[id]}} // the rest of this sync sees the repo as it will be
+  // deleted elsewhere -> delete here, unless this copy was added after the delete (then it is uploaded again)
+  for(const m of[...ms]){const r=R[m.id];if(!r||!r.del||r.to||isOpen(m.id))continue;
+    if((r.u||0)>(m.added||0)){await dropBook(m.id);DEL[m.id]={u:r.u,fp:m.fp||null};ms=ms.filter(x=>x!==m)}
+    else{m.ghSynced=false;await putM(m)}} // revived: its file was removed from the repo, upload it again
+  delSave();
+  // merged elsewhere -> follow
+  for(const m of[...ms]){const r=R[m.id];if(!r||!r.del||!r.to||isOpen(m.id))continue;
+    const to=chase(R,m.id),t=ms.find(x=>x.id===to);if(isOpen(to))continue;
+    if(t){mergeBook(t,m);adopt(t,live(to));await putM(t);await dropBook(m.id);ms=ms.filter(x=>x!==m)}
+    else{const n=await renameBook(m,to);adopt(n,live(to));await putM(n);ms=ms.map(x=>x===m?n:x)}}
+  // repo books with no fingerprint yet (uploaded by an older version) that this device lacks: download once to fingerprint them
+  for(const id in R){const r=R[id];if(r.del||r.fp||DEL[id]||ms.some(m=>m.id===id))continue;
+    ghStat('checking '+(r.anon?(r.alias||'a book'):r.title)+'…');BUFS[id]=await ghRaw(r.file);r.fp=await fpOf(BUFS[id]);if(r.fp)N[id].fp=r.fp}
+  // one book per fingerprint
+  const G={},addG=(fp,id)=>{if(fp)(G[fp]=G[fp]||new Set).add(id)};
+  ms.forEach(m=>addG(m.fp,m.id));for(const id in R)if(live(id)&&!DEL[id])addG(R[id].fp,id);
+  for(const fp in G){const ids=[...G[fp]].sort();if(ids.length<2||ids.some(isOpen))continue;
+    const canon=ids.find(id=>live(id))||ids[0];let keep=ms.find(m=>m.id===canon);
+    for(const id of ids){if(id===canon)continue;
+      if(live(id)){mergeEntry(N[canon],R[id]);N[id]={del:true,u:now,to:canon,fp};ghStat('merging duplicate books…');await ghDel(R[id].file);R[id]={...N[id]};delete BUFS[id]}
+      const m=ms.find(x=>x.id===id);if(!m)continue;
+      if(keep){mergeBook(keep,m);await dropBook(id);ms=ms.filter(x=>x!==m)}
+      else{keep=await renameBook(m,canon);ms=ms.map(x=>x===m?keep:x)}}
+    if(live(canon))R[canon]={...N[canon]};
+    if(keep){adopt(keep,live(canon));await putM(keep)}}
+  MOVED={};for(const id in N)if(N[id]&&N[id].del&&N[id].to)MOVED[id]=chase(N,id)}
 async function syncAll(manual){
   if(!GH.repo||!GH.tok){if(manual)ghStat('connect a repo first');return}
   if(syncing)return;syncing=true;ghStat('syncing…');
@@ -906,7 +983,8 @@ async function syncAll(manual){
     for(let attempt=0;attempt<2;attempt++){
       const f=await ghGet('progress.json');
       const R=f?JSON.parse(decodeURIComponent(escape(atob(f.content.replace(/\n/g,''))))):{};
-      const N=JSON.parse(JSON.stringify(R)),have={},post=[],list=[];
+      const N=JSON.parse(JSON.stringify(R)),R0=JSON.stringify(R),have={},post=[],list=[],BUFS={};
+      await syncBooks(R,N,BUFS);
       const ms=await tx('m','readonly',s=>s.getAll());
       for(let m of ms){
         if(cur&&m.id===cur.id&&rd.style.display==='flex')m=cur; // live object, so we never clobber progress being written right now
@@ -915,7 +993,9 @@ async function syncAll(manual){
         if(!m.ghSynced){
           const d=await tx('d','readonly',s=>s.get(m.id));ghStat('uploading '+dn(m)+'…');
           const ex=await ghGet(file);await ghPut(file,ab2b64(d.buf),ex&&ex.sha,'add '+dn(m));m.ghSynced=true}
-        const r=R[m.id],mine={title:m.title,author:m.author,type:m.type,file,pct:m.pct||0,pos:m.pos,u:Date.now(),anon:m.anon,alias:m.alias,au:m.au,done:m.done,du:m.du};
+        let r=R[m.id];
+        if(r&&r.del){if(r.to||(r.u||0)>(m.added||0))continue;r=undefined} // deleted / merged and not handled yet (book open): leave it; else revived
+        const mine={title:m.title,author:m.author,type:m.type,file,fp:m.fp,ad:m.added,pct:m.pct||0,pos:m.pos,u:Date.now(),anon:m.anon,alias:m.alias,au:m.au,done:m.done,du:m.du};
         const lc=(m.pu||0)>(m.gs||0),rc=r&&(r.u||0)>(m.ghU||0);
         let keep=false;
         if(!r)keep=true;
@@ -927,7 +1007,7 @@ async function syncAll(manual){
         else if(rc){m.pct=r.pct;m.pos=r.pos;m.ghU=r.u;m.gs=Date.now()}
         else if(lc)keep=true;
         if(keep){N[m.id]=mine;post.push([m,mine.u])}else await putM(m)}
-      for(const m of list){const r=R[m.id];
+      for(const m of list){const r=R[m.id]&&!R[m.id].del?R[m.id]:null;
         if(r&&(r.au||0)>(m.au||0)){m.anon=r.anon;m.alias=r.alias;m.au=r.au;N[m.id]={...N[m.id],anon:r.anon,alias:r.alias,au:r.au};await putM(m)}
         else if((m.au||0)>((r&&r.au)||0))N[m.id]={...N[m.id],anon:m.anon,alias:m.alias,au:m.au};
         if(r&&(r.du||0)>(m.du||0)){m.done=r.done;m.du=r.du;N[m.id]={...N[m.id],done:r.done,du:r.du};await putM(m)}
@@ -935,11 +1015,11 @@ async function syncAll(manual){
         if(r&&(r.abu||0)>(m.abu||0)){m.ab=r.ab;m.abt=r.abt;m.abu=r.abu;N[m.id]={...N[m.id],ab:r.ab,abt:r.abt,abu:r.abu};await putM(m)}
         else if((m.abu||0)>((r&&r.abu)||0))N[m.id]={...N[m.id],ab:m.ab,abt:m.abt,abu:m.abu};}
       for(const id in R){ // books that only exist remotely
-        if(have[id])continue;const r=R[id];ghStat('downloading '+(r.anon?(r.alias||'a book'):r.title)+'…');
-        const buf=await ghRaw(r.file);
+        if(have[id]||R[id].del||DEL[id])continue;const r=R[id];ghStat('downloading '+(r.anon?(r.alias||'a book'):r.title)+'…');
+        const buf=BUFS[id]||await ghRaw(r.file);
         await tx('d','readwrite',s=>s.put({id,buf}));
-        await putM({id,type:r.type,title:r.title,author:r.author,added:Date.now(),pct:r.pct,pos:r.pos,ghSynced:true,ghU:r.u,gs:Date.now(),anon:r.anon,alias:r.alias,au:r.au,done:r.done,du:r.du,ab:r.ab,abt:r.abt,abu:r.abu})}
-      if(JSON.stringify(N)!==JSON.stringify(R)){
+        await putM({id,fp:r.fp||await fpOf(buf),type:r.type,title:r.title,author:r.author,added:r.ad||0,pct:r.pct,pos:r.pos,ghSynced:true,ghU:r.u,gs:Date.now(),anon:r.anon,alias:r.alias,au:r.au,done:r.done,du:r.du,ab:r.ab,abt:r.abt,abu:r.abu})}
+      if(JSON.stringify(N)!==R0){
         try{await ghPut('progress.json',btoa(unescape(encodeURIComponent(JSON.stringify(N,null,2)))),f&&f.sha,'sync progress')}
         catch(err){if(/409|422/.test(err.message)&&attempt===0)continue;throw err}}
       for(const[m,u]of post){m.ghU=u;m.gs=Date.now();await putM(m)}
@@ -1023,6 +1103,7 @@ async function syncPer(file,key,redraw){
     const f=await ghGet(file);
     const R=f?JSON.parse(decodeURIComponent(escape(atob(f.content.replace(/\n/g,''))))):{};
     const N=JSON.parse(JSON.stringify(R));let changed=false;
+    for(const id in N)if(MOVED[id]){const T=N[MOVED[id]]=N[MOVED[id]]||{};for(const i in N[id])if(!T[i]||newer(N[id][i],T[i],'u'))T[i]=N[id][i];delete N[id];changed=true} // books merged into another id
     const ms=await tx('m','readonly',s=>s.getAll());
     for(let m of ms){
       if(cur&&m.id===cur.id&&rd.style.display==='flex')m=cur;
