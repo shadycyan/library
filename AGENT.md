@@ -28,7 +28,7 @@ offline epub + pdf reader. one `index.html`, vanilla js, no build step, no frame
 - the book reader fonts (`FONTS` object: serif / literata / sans / mono) are separate from the ui font, they render inside epub iframes. don't merge them.
 - the terminal look is enforced by an override block (starts at the `:root{--mono...}` line, near the end of the `<style>`). it sets `border-radius:0!important` and strips shadows and blur on everything. **edit the override block, not the older base rules above it**, or your change will lose.
 - themes: `light`, `warm`, `calm`, `night`, `black` (keys `1`-`5`). `night` and `black` are oled themes (`data-oled`): pure blacks, pixel shift, auto-hiding bar. test any ui change in all five.
-- phone layout kicks in under 760px. check both.
+- phone layout kicks in under 760px wide, or on a short touch screen (phone in landscape): one media query, mirrored by `MOB()` in js. check both. on phones lists and menus are bottom sheets (`.pop.sheet`), and every edge must use the safe-area vars `--sat --sab --sal --sar`, never a raw `env()`.
 - every user action needs a **keyboard shortcut** and a **`:command`**. shortcuts live in `key()`, commands in the `CMDS` array, and the `?` help text must be updated to match.
 - lowercase ui copy, terse. match the existing tone.
 

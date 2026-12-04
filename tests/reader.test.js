@@ -5,7 +5,7 @@
 // opens ../index.html straight from disk (file://, no server), so every library comes from ../lib. the network is cut off
 // except a fake api.github.com held in memory, so sync is tested without a real repo. the test books are generated here.
 const path = require('path'), fs = require('fs'), os = require('os');
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const JSZip = require(path.join(ROOT, 'lib/jszip.min.js'));
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'reader-test-'));
@@ -272,6 +272,48 @@ async function search(page, q) {
     ok('an old copy under the merged-away id becomes the kept book', db.length === 1 && db[0].id === 'aaa-old' && db[0].bm && db[0].bm.c1, db.map(b => b.id));
     ok('still one file under books/', Object.keys(gh.files).filter(f => f.startsWith('books/')).length === 1, Object.keys(gh.files));
     await C.close(); await D.close();
+  }
+
+  console.log('phone: layout, safe areas, taps, sheets');
+  {
+    // chromium can't fake a notch, so the safe-area vars the app reads are forced to an iphone's (47 top, 34 bottom)
+    const ctx = await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 }), page = await ctx.newPage();
+    page.on('pageerror', e => console.log('  page error:', e.message)); page.on('dialog', d => d.accept());
+    await page.route(/^https?:/, r => r.abort());
+    await page.goto('file://' + ROOT + '/index.html'); await page.addStyleTag({ content: ':root{--sat:47px!important;--sab:34px!important}' }); await wait(400);
+    ok('phone layout is on', await page.evaluate(() => MOB()));
+    await page.setInputFiles('#file', epub); await page.waitForFunction(() => document.querySelectorAll('.card').length > 0);
+    ok('library header clears the status bar', await page.evaluate(() => $('#lib h1').getBoundingClientRect().top >= 47));
+    await page.click('.card .cm'); await wait(300);
+    const sheet = await page.evaluate(() => { const r = $('#cardm').getBoundingClientRect(); return { open: $('#cardm').classList.contains('o'), bottom: Math.round(r.bottom), h: innerHeight, scrim: getComputedStyle($('#scrim')).display }; });
+    ok('card ⋯ opens the book actions as a bottom sheet over a scrim', sheet.open && sheet.bottom === sheet.h && sheet.scrim === 'block', sheet);
+    await page.click('#cardm [data-c=dn]'); await wait(400);
+    ok('finished toggles from the sheet', await page.evaluate(() => tx('m', 'readonly', s => s.getAll()).then(ms => ms[0].done === true)));
+    await page.click('#scrim', { position: { x: 195, y: 70 } }); await wait(200);
+    ok('tapping the scrim closes the sheet', await page.evaluate(() => !document.querySelector('.pop.o')));
+    await page.evaluate(async () => { const ms = await tx('m', 'readonly', s => s.getAll()); await openBook(ms[0].id); }); await wait(1800);
+    const box = await page.evaluate(() => { const r = $('#viewer').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight, bot: $('#bot').getBoundingClientRect().top }; });
+    ok('page text starts below the notch', box.top >= 47 + 8, box);
+    ok('page text ends above the status line / home indicator', box.bottom <= box.bot && box.bottom <= box.h - 34, box);
+    const p0 = await page.evaluate(() => LOC.start.cfi);
+    await page.mouse.click(370, 400); await wait(900);
+    const p1 = await page.evaluate(() => LOC.start.cfi);
+    ok('tapping the right edge turns the page', p1 !== p0);
+    await page.mouse.click(20, 400); await wait(900);
+    ok('tapping the left edge goes back', (await page.evaluate(() => LOC.start.cfi)) === p0);
+    await page.mouse.click(195, 400); await wait(400);
+    ok('tapping the middle shows the bars', await page.evaluate(() => rd.classList.contains('ch')));
+    ok('top bar clears the notch, toolbar clears the home indicator', await page.evaluate(() => $('#bk').getBoundingClientRect().top >= 47 && $('#tbar .tb').getBoundingClientRect().bottom <= innerHeight - 34));
+    ok('toolbar shows chapter and page', /Chapter 1 .*p\.1|Chapter 1/.test(await page.evaluate(() => $('#tpi').textContent)));
+    await page.click('#bmb'); await wait(300);
+    ok('bookmark button bookmarks the page and lights up', await page.evaluate(() => $('#bmb').classList.contains('on') && $('#bmk').classList.contains('o')));
+    await page.click('#tbar [data-a=mb]'); await wait(300);
+    const st = await page.evaluate(() => [...document.querySelectorAll('#more .s')].map(i => i.dataset.s + '=' + i.textContent).join(' '));
+    ok('more sheet shows setting states', /bm=on/.test(st) && /aw=on/.test(st) && /dn=on/.test(st), st);
+    await page.click('#scrim', { position: { x: 195, y: 70 } }); await wait(200);
+    await page.click('#tbar [data-a=toc]'); await wait(300);
+    ok('contents opens as a bottom sheet', await page.evaluate(() => $('#toc').classList.contains('o') && Math.round($('#toc').getBoundingClientRect().bottom) === innerHeight));
+    await ctx.close();
   }
 
   console.log('pdf: bookmarks');

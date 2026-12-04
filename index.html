@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>reader</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20192%20192%22%3E%3Crect%20width%3D%22192%22%20height%3D%22192%22%20rx%3D%2224%22%20fill%3D%22%23141414%22/%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23f4ecd8%22%20stroke-width%3D%2218%22%3E%3Cpath%20d%3D%22M66%2048H42v96h24%22/%3E%3Cpath%20d%3D%22M126%2048h24v96h-24%22/%3E%3Cpath%20d%3D%22M85%20128V76%22/%3E%3Cpath%20d%3D%22M85%20108C85%2090%2097%2084%20120%2084%22/%3E%3C/g%3E%3C/svg%3E">
@@ -16,12 +19,14 @@
 <script src="lib/epub.min.js"></script>
 <script src="lib/pdf.min.js"></script>
 <style>
-:root{--bg:#fff;--fg:#1c1c1e;--mut:#8a8a8e;--ui:#f4f4f6;--ln:#0a60d0;--bd:#e3e3e7;--img:1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+/* safe areas (notch, status bar, home indicator, rounded corners) come from the device through env(); everything uses these vars */
+:root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#8a8a8e;--ui:#f4f4f6;--ln:#0a60d0;--bd:#e3e3e7;--img:1;box-sizing:border-box;padding-top:var(--sat);padding-bottom:var(--sab)}
 :root[data-theme=warm]{--bg:#f4ecd8;--fg:#5b4636;--mut:#9a8670;--ui:#ebe1c8;--ln:#8a5a2b;--bd:#dccfb0}
 :root[data-theme=night]{--bg:#000;--fg:#bdbdbd;--mut:#6a6a6a;--ui:#0a0a0a;--ln:#8c8c8c;--bd:#1c1c1c;--img:.75;color-scheme:dark}
 :root[data-theme=black]{--bg:#000;--fg:#e6e6e6;--mut:#777;--ui:#101010;--ln:#bdbdbd;--bd:#222;--img:1;color-scheme:dark}
 :root[data-theme=calm]{--bg:#26231f;--fg:#cfc7b6;--mut:#8b8272;--ui:#2e2a25;--ln:#d09a5f;--bd:#3b362f;--img:.92;color-scheme:dark}
-html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+html{scroll-padding-top:var(--sat);height:100%}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.4 Geist,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:13px/1 inherit;font-weight:500;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:999px;padding:9px 15px;cursor:pointer;transition:background .12s,border-color .12s,transform .08s}
@@ -69,7 +74,7 @@ hr{border:0;border-top:1px solid var(--bd);margin:12px 0}
 .an{position:absolute;top:4px;left:4px;padding:0 6px;line-height:20px;background:rgba(0,0,0,.55);color:#fff;border:0;opacity:0}.card:hover .an,.an:focus{opacity:1}@media(hover:none){.an{opacity:.8}}.card.anon .an{opacity:1;background:var(--fg);color:var(--bg)}
 #empty{color:var(--mut);text-align:center;padding:90px 0}
 #rd{position:fixed;inset:0;display:none;flex-direction:column;background:var(--bg)}
-#top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border-bottom:1px solid var(--bd);transform:translateY(calc(-100% - 4px));transition:transform .18s}
+#top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;gap:8px;align-items:center;padding:calc(8px + var(--sat)) calc(12px + var(--sar)) 8px calc(12px + var(--sal));background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border-bottom:1px solid var(--bd);transform:translateY(calc(-100% - 4px));transition:transform .18s}
 .ch #top{transform:none}
 #top button{border-color:transparent;background:color-mix(in srgb,var(--fg) 8%,transparent);padding:8px 14px}
 #top span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-weight:600;letter-spacing:-.1px}
@@ -90,11 +95,12 @@ hr{border:0;border-top:1px solid var(--bd);margin:12px 0}
 :root[data-theme=night] #cv{filter:invert(1) brightness(.8)}
 :root[data-theme=black] #cv{filter:invert(1)}
 :root[data-theme=calm] #cv{mix-blend-mode:screen;filter:invert(1) sepia(.3) brightness(.82)}
-#bot{background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border-top:1px solid var(--bd);padding:6px 16px calc(6px + env(safe-area-inset-bottom,0px));font:12px var(--mono);color:var(--mut)}
+#bot{background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);border-top:1px solid var(--bd);padding:6px 16px calc(6px + var(--sab));font:12px var(--mono);color:var(--mut)}
+#bot{padding-left:calc(16px + var(--sal));padding-right:calc(16px + var(--sar))}
 #bot div{display:flex;justify-content:space-between;gap:12px}
 #bot div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rd:not(.pdf) #bot{position:absolute;left:0;right:0;bottom:0;z-index:4}
-.pop{position:absolute;z-index:6;top:calc(56px + env(safe-area-inset-top,0px));right:12px;background:var(--bg);border:1px solid var(--bd);border-radius:16px;padding:10px 14px;box-shadow:0 16px 40px rgba(0,0,0,.25);display:none;flex-direction:column;gap:2px;max-height:75vh;overflow:auto}
+.pop{position:absolute;z-index:6;top:calc(56px + var(--sat));right:12px;background:var(--bg);border:1px solid var(--bd);border-radius:16px;padding:10px 14px;box-shadow:0 16px 40px rgba(0,0,0,.25);display:none;flex-direction:column;gap:2px;max-height:75vh;overflow:auto}
 .pop.o{display:flex}
 .row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 40%}.row button.on{outline:2px solid var(--fg);outline-offset:-2px}
 #pan{width:270px}
@@ -125,7 +131,7 @@ button:active{transform:none}
 #hl a{padding:6px 8px;cursor:pointer;font-size:12px;display:block;border-bottom:1px solid var(--bd)}#hl a span{color:var(--mut)}#hl a:hover,#hl a.cur{background:var(--fg);color:var(--bg)}#hl a:hover span,#hl a.cur span{color:inherit}
 #hl a button{border:0;padding:0 4px;float:right}
 #cmd{position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:0;width:auto!important;max-width:none!important;max-height:none!important;border:0!important;border-top:1px solid var(--fg)!important;padding:0!important;z-index:70;background:var(--bg);gap:0}
-#cmd .cmdrow{display:flex;align-items:center;gap:6px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px))}
+#cmd .cmdrow{display:flex;align-items:center;gap:6px;padding:8px 12px calc(8px + var(--sab))}
 #cmd .cmdrow span{font:600 15px var(--mono)}#cmd input{flex:1;font:15px var(--mono);background:none;border:0;outline:none;color:var(--fg);padding:6px 0;min-width:0}#cmd .cmdrow button{border:0}
 #cmdsug{max-height:38vh;overflow:auto;border-bottom:1px solid var(--bd)}#cmdsug div{padding:6px 12px;font-size:12px;cursor:pointer}
 #cmdsug div:hover,#cmdsug div.cur{background:var(--fg);color:var(--bg)}#cmdsug .u,#cmdsug .d{color:var(--mut)}#cmdsug div:hover .u,#cmdsug div:hover .d{color:inherit}
@@ -165,35 +171,82 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
 :root[data-theme=calm] button:hover,:root[data-theme=calm] #top button:hover,:root[data-theme=calm] button:focus-visible{background:#332f29;color:var(--fg);border-color:var(--mut)}
 :root[data-theme=calm] #sr a:hover,:root[data-theme=calm] #sr a.cur,:root[data-theme=calm] #hl a:hover,:root[data-theme=calm] #hl a.cur,:root[data-theme=calm] #cmdsug div:hover,:root[data-theme=calm] #cmdsug div.cur{background:#332f29;color:var(--fg)}
 
-@media(max-width:760px){
- .k,.w{display:none}.m{display:inline-block}
- #top{flex-wrap:wrap;gap:6px;padding-left:8px;padding-right:8px}
- #top button{min-height:38px;padding:6px 12px;font-size:14px}
- #tt{display:block;font-size:13px}
- #sb,#zb,#hb{display:none}
- #sq,#lk{display:none;font-size:16px;padding:8px 10px}
- #cmd input{font-size:16px}
- #top.qa #sq,#top.qb #lk{display:block;order:9;flex:1 0 100%;width:100%}
- #toc,#pan,#sr,#hl,#wl,#ghpan{left:8px!important;right:8px!important;width:auto!important;max-width:none!important;top:calc(54px + env(safe-area-inset-top,0px))!important}
- #ghpan{position:fixed!important}
- #more{right:8px;left:auto;width:240px;top:calc(54px + env(safe-area-inset-top,0px))}
- #more button{width:100%;text-align:left;min-height:40px;margin:0 0 4px}
- #lib{padding:20px 14px 40px}
- #lib header{flex-wrap:wrap;gap:12px;align-items:center}
- #lib header button{white-space:nowrap;min-height:38px;padding:6px 14px}
- #lib header button[onclick^="toggleHelp"]{display:none}
- #hint{display:none}
- #grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:20px 14px}
- .an,.x,.dn{line-height:28px;padding:0 9px}.dn{top:40px}
+/* phone-only pieces, hidden on wide screens */
+.mo,#scrim,.card .cm{display:none}
+#safe{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:var(--sat) var(--sar) var(--sab) var(--sal)}
+.rib{display:inline-block;width:11px;height:16px;background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%);vertical-align:middle}
+#toast{z-index:80}
+
+/* phones (narrow, or short + touch = landscape): thumb-reach layout. top bar = back, title, bookmark. bottom toolbar = contents, search, Aa, marks, more.
+   every list and menu is a bottom sheet over a scrim. all edges keep clear of the notch / home indicator via --sat --sab --sal --sar */
+@media(max-width:760px),(max-height:500px) and (pointer:coarse){ /* phones, portrait or landscape */
+ .k,.w{display:none}.m{display:inline-block}.mo{display:inline-flex}
  button{touch-action:manipulation}
+ :root{padding-top:0;padding-bottom:0}
+ /* library */
+ #lib{padding:0 calc(14px + var(--sar)) calc(40px + var(--sab)) calc(14px + var(--sal))}
+ #lib header{position:sticky;top:0;z-index:3;background:var(--bg);margin:0 -14px 10px;padding:calc(10px + var(--sat)) 14px 10px;border-bottom:1px solid var(--bd);align-items:center;flex-wrap:nowrap;gap:10px}
+ #lib header>div{gap:6px!important;align-items:center}
+ #lib header button{white-space:nowrap;min-height:40px;padding:6px 12px;font-size:14px}
+ #lib header button[onclick^="toggleHelp"],#lib header button[onclick^="openWL"],#rvbtn,#lcmd,#hint{display:none!important}
+ #lmb{min-width:44px;justify-content:center;letter-spacing:1px}
+ #lbar{margin:4px 0 16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px}#lbar::-webkit-scrollbar{display:none}
+ #lbar .seg{flex:none}#lbar .seg button,#lsort{min-height:36px;white-space:nowrap;flex:none}
+ #grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:18px 12px}
+ .card b{font-size:12px;margin-top:6px;padding-right:22px}.card small{font-size:11px}
+ .an,.dn,.x{display:none}
+ .card .cm{display:block;position:absolute;right:-6px;bottom:2px;padding:0 6px;border:0;background:none;color:var(--mut);font-size:16px;line-height:22px;min-height:0}
+ #empty{padding:60px 10px}
+ /* reader bars */
+ #top{flex-wrap:wrap;gap:6px;padding:calc(6px + var(--sat)) calc(8px + var(--sar)) 6px calc(8px + var(--sal))}
+ #top button{min-height:42px;min-width:42px;padding:6px 12px;font-size:14px;justify-content:center;align-items:center}
+ #tb,#ab,#mb,#sb,#zb,#hb{display:none!important}
+ #bk .m{font-size:22px;line-height:1}
+ #tt{display:block;font-size:14px}
+ #bmb .rib{opacity:.3}#bmb.on .rib{opacity:1;color:var(--ln)}
+ #sq,#lk{display:none;font-size:16px;padding:9px 10px}
+ #top.qa #sq,#top.qb #lk{display:block;order:9;flex:1 0 100%;width:100%}
+ #tbar{display:block;position:absolute;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--bd);padding:4px calc(8px + var(--sar)) calc(6px + var(--sab)) calc(8px + var(--sal));transform:translateY(calc(100% + 4px));transition:transform .18s}
+ .ch #tbar{transform:none}
+ #tpi{font:11px var(--mono);color:var(--mut);text-align:center;padding:2px 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #tbar .tb{display:flex;gap:6px}#tbar .tb button{flex:1;min-height:46px;padding:4px 2px;font-size:13px}
+ #bmk{right:calc(14px + var(--sar))}
+ #rd.pdf #stage{padding:var(--sat) var(--sar) 0 var(--sal)}
+ #jb{bottom:calc(96px + var(--sab))}
+ #toast{bottom:calc(110px + var(--sab));max-width:88vw;text-align:center}
+ #cmd input{font-size:16px}
+ /* bottom sheets */
+ #scrim{position:fixed;inset:0;background:#0009;z-index:38}
+ body:has(.sheet.o) #scrim{display:block}
+ .sheet{position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;max-width:none!important;min-width:0!important;max-height:calc(100% - var(--sat) - 48px)!important;transform:none!important;z-index:40!important;border:0!important;border-top:1px solid var(--fg)!important;padding:4px calc(14px + var(--sar)) calc(14px + var(--sab)) calc(14px + var(--sal))!important;overflow:auto;overscroll-behavior:contain}
+ .sheet::before{content:"";display:block;flex:none;width:40px;height:4px;background:var(--bd);margin:6px auto 8px}
+ .sheet.o{animation:sheet .16s ease-out}
+ @keyframes sheet{from{translate:0 28px;opacity:.5}}
+ #toc a{padding:12px 8px;font-size:15px}
+ #sr a,#hl a,#wl .wr{padding:12px 6px;font-size:13px}
+ #hl a button,#wl .wr button{min-width:40px;min-height:32px}
+ #more,#lmore,#cardm{gap:0}
+ #more button,#lmore button,#cardm button{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--bd);min-height:48px;padding:6px 4px;font-size:15px;margin:0}
+ #more hr,#lmore hr{margin:6px 0;border-top:1px solid var(--fg)}
+ #more .s,#lmore .s,#cardm .s{font:12px var(--mono);color:var(--mut);font-style:normal}
+ #more button:hover .s,#lmore button:hover .s,#cardm button:hover .s{color:inherit}
+ #cardm .hd{padding:4px 4px 10px;border-bottom:1px solid var(--fg)}#cardm .hd b{display:block;font-size:15px}#cardm .hd small{color:var(--mut)}
+ #pan .row button{flex:1 1 30%;min-height:44px;font-size:13px}
+ #pan .seg button{min-height:40px}#pan .tgl{min-height:46px}#pan .sl{height:30px}
+ #help pre{font-size:11px}#help .touch{display:block}#help .touch b{display:block;font-size:13px;margin:4px 0}#help .touch pre{white-space:pre-wrap;margin-bottom:12px}
+ #ghpan input{font-size:16px!important}
+ #rv{padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal))!important}
+ #zoom{padding:calc(12px + var(--sat)) 12px calc(12px + var(--sab))!important}
+ .ch #tbar{translate:var(--sx,0px) var(--sy,0px)}
 }
+@media(prefers-reduced-motion:reduce){.sheet.o{animation:none}#top,#tbar{transition:none}}
 </style>
 </head>
 <body>
 <div id="lib">
-  <header><h1>library</h1><div style="display:flex;gap:8px"><button onclick="toggleHelp()"><i class="k">[?] </i>help</button><button onclick="openWL()"><i class="k">[W] </i>words</button><button id="rvbtn" onclick="openReview()" style="display:none"><i class="k">[R] </i>review</button><button id="ghbtn"><i class="k">[s] </i>sync</button><label><button onclick="this.nextElementSibling.click()"><i class="k">[a] </i>add books</button><input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden></label></div></header>
-  <div id="lbar"><div class="seg" id="lfil"><button data-f="all">all</button><button data-f="reading">reading</button><button data-f="unread">unread</button><button data-f="done">finished</button></div><button id="lsort"></button><button onclick="openCmd()"><i class="k">[:] </i>command</button></div>
-  <div class="pop" id="ghpan" style="position:fixed;top:70px;right:20px;width:280px">
+  <header><h1>library</h1><div style="display:flex;gap:8px"><button onclick="toggleHelp()"><i class="k">[?] </i>help</button><button onclick="openWL()"><i class="k">[W] </i>words</button><button id="rvbtn" onclick="openReview()" style="display:none"><i class="k">[R] </i>review</button><button id="ghbtn"><i class="k">[s] </i>sync</button><label><button onclick="this.nextElementSibling.click()"><i class="k">[a] </i><i class="w">add books</i><i class="m">+ add</i></button><input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden></label><button id="lmb" class="mo" onclick="openLMore()" aria-label="more">&middot;&middot;&middot;</button></div></header>
+  <div id="lbar"><div class="seg" id="lfil"><button data-f="all">all</button><button data-f="reading">reading</button><button data-f="unread">unread</button><button data-f="done">finished</button></div><button id="lsort"></button><button id="lcmd" onclick="openCmd()"><i class="k">[:] </i>command</button></div>
+  <div class="pop sheet" id="ghpan" style="position:fixed;top:70px;right:20px;width:280px">
     <div class="field"><b>github repo</b></div>
     <input id="gh-repo" placeholder="owner/repo" style="font:13px var(--sans);padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)">
     <input id="gh-tok" type="password" placeholder="fine-grained PAT (Contents: R/W)" style="font:13px var(--sans);padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);margin-top:6px">
@@ -205,35 +258,37 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   </div>
   <div id="grid"></div>
   <div id="hint">h j k l move &middot; enter open &middot; x remove &middot; a add &middot; s sync &middot; p anon &middot; f filter &middot; o sort &middot; e finished &middot; W words &middot; t theme &middot; ? help</div>
+  <div class="pop sheet" id="lmore"><button data-l="words">saved words</button><button data-l="review">review words<i class="s" id="lm-due"></i></button><button data-l="theme">theme<i class="s" id="lm-th"></i></button><button data-l="cmd">command&hellip;</button><button data-l="help">help</button></div>
+  <div class="pop sheet" id="cardm"></div>
   <div id="empty" hidden>no books yet. drop an epub or pdf anywhere, or press [a].</div>
 </div>
 <div id="rd">
-  <div id="top"><button id="bk"><i class="k">[esc] </i><i class="w">library</i><i class="m">‹</i></button><span id="tt"></span><input id="sq" placeholder="[/] search book" autocomplete="off" spellcheck="false"><input id="lk" placeholder="[d] define word" autocomplete="off" spellcheck="false"><button id="tb"><i class="k">[c] </i><i class="w">contents</i><i class="m">toc</i></button><button id="sb"><i class="k">[b] </i>status bar</button><button id="zb"><i class="k">[z] </i>fullscreen</button><button id="ab"><i class="k">[a] </i><i class="w">appearance</i><i class="m">Aa</i></button><button id="hb"><i class="k">[?] </i>help</button><button id="mb" class="m">⋯</button></div>
-  <div class="pop" id="toc"></div>
+  <div id="top"><button id="bk"><i class="k">[esc] </i><i class="w">library</i><i class="m">‹</i></button><span id="tt"></span><input id="sq" placeholder="[/] search book" autocomplete="off" spellcheck="false"><input id="lk" placeholder="[d] define word" autocomplete="off" spellcheck="false"><button id="tb"><i class="k">[c] </i><i class="w">contents</i><i class="m">toc</i></button><button id="sb"><i class="k">[b] </i>status bar</button><button id="zb"><i class="k">[z] </i>fullscreen</button><button id="ab"><i class="k">[a] </i><i class="w">appearance</i><i class="m">Aa</i></button><button id="hb"><i class="k">[?] </i>help</button><button id="bmb" class="mo" aria-label="bookmark this page"><i class="rib"></i></button><button id="mb" class="m">⋯</button></div>
+  <div class="pop sheet" id="toc"></div>
   <div class="pop" id="hlbar" style="width:auto;padding:4px;gap:0"><button id="hlb"><i class="k">[H] </i>highlight</button></div>
   <div class="pop" id="fn" style="width:300px;max-width:78vw;font-size:14px;line-height:1.45;gap:6px"></div>
   <div class="pop" id="zoom" onclick="closeAll()"></div>
   <button id="jb" onclick="jumpBack()"><i class="k">[B] </i>&#8617; back to where you were</button>
-  <div class="pop" id="more"><button data-a="sq">search in book</button><button data-a="lk">define a word</button><button data-a="bm">bookmark this page</button><button data-a="bl">bookmarks</button><button data-a="hl">highlights</button><button data-a="wl">saved words</button><button data-a="rv">review words</button><button data-a="cm">command&hellip;</button><button data-a="jb">back to where i was</button><button data-a="aw">keep screen on / off</button><button data-a="sb">status bar on / off</button><button data-a="zb">fullscreen</button><button data-a="an">anonymous on / off</button><button data-a="dn">finished on / off</button><button data-a="au">audiobook time</button><button data-a="hb">help</button></div>
-  <div class="pop" id="hl" style="left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
-  <div class="pop" id="sr" style="left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
-  <div class="pop" id="pan">
-    <div class="row"><button class="t-light" data-t="light">[1] light</button><button class="t-warm" data-t="warm">[2] warm</button><button class="t-calm" data-t="calm">[3] calm</button><button class="t-night" data-t="night">[4] night</button><button class="t-black" data-t="black">[5] black</button></div>
-    <button class="tgl" id="k-awake" style="margin-top:8px"><span>[K] keep screen on</span><i></i></button>
+  <div class="pop sheet" id="more"><button data-a="bm">bookmark this page<i class="s" data-s="bm"></i></button><button data-a="bl">bookmarks</button><button data-a="hl">highlights</button><button data-a="sq">search in book</button><button data-a="lk">define a word</button><button data-a="jb">back to where i was</button><hr><button data-a="wl">saved words</button><button data-a="rv">review words</button><hr><button data-a="aw">keep screen on<i class="s" data-s="aw"></i></button><button data-a="sb">status bar<i class="s" data-s="sb"></i></button><button data-a="an">anonymous<i class="s" data-s="an"></i></button><button data-a="dn">finished<i class="s" data-s="dn"></i></button><button data-a="au">audiobook time<i class="s" data-s="au"></i></button><button data-a="zb">fullscreen</button><hr><button data-a="cm">command&hellip;</button><button data-a="hb">help</button></div>
+  <div class="pop sheet" id="hl" style="left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
+  <div class="pop sheet" id="sr" style="left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
+  <div class="pop sheet" id="pan">
+    <div class="row"><button class="t-light" data-t="light"><i class="k">[1] </i>light</button><button class="t-warm" data-t="warm"><i class="k">[2] </i>warm</button><button class="t-calm" data-t="calm"><i class="k">[3] </i>calm</button><button class="t-night" data-t="night"><i class="k">[4] </i>night</button><button class="t-black" data-t="black"><i class="k">[5] </i>black</button></div>
+    <button class="tgl" id="k-awake" style="margin-top:8px"><span><i class="k">[K] </i>keep screen on</span><i></i></button>
     <div class="fr">
     <hr>
-    <div class="field"><b>font [y]</b></div><div class="seg" id="fontseg"><button data-f="serif">Serif</button><button data-f="lit">Literata</button><button data-f="sans">Sans</button><button data-f="mono">Mono</button></div>
-    <div class="field"><b>size [+ -]<span class="rv" id="v-size"></span></b><input class="sl" type="range" id="k-size" min="13" max="32" step="1"></div>
-    <div class="field"><b>line height ([ / ])<span class="rv" id="v-lh"></span></b><input class="sl" type="range" id="k-lh" min="1.2" max="2.2" step=".05"></div>
-    <div class="field"><b>margins (, / .)<span class="rv" id="v-m"></span></b><input class="sl" type="range" id="k-m" min="8" max="64" step="2"></div>
+    <div class="field"><b>font<i class="k"> [y]</i></b></div><div class="seg" id="fontseg"><button data-f="serif">Serif</button><button data-f="lit">Literata</button><button data-f="sans">Sans</button><button data-f="mono">Mono</button></div>
+    <div class="field"><b>size<i class="k"> [+ -]</i><span class="rv" id="v-size"></span></b><input class="sl" type="range" id="k-size" min="13" max="32" step="1"></div>
+    <div class="field"><b>line height<i class="k"> ([ / ])</i><span class="rv" id="v-lh"></span></b><input class="sl" type="range" id="k-lh" min="1.2" max="2.2" step=".05"></div>
+    <div class="field"><b>margins<i class="k"> (, / .)</i><span class="rv" id="v-m"></span></b><input class="sl" type="range" id="k-m" min="8" max="64" step="2"></div>
     <div class="field"><b>max width<span class="rv" id="v-mw"></span></b><input class="sl" type="range" id="k-mw" min="32" max="100" step="1"></div>
     <div class="field"><b>paragraph spacing<span class="rv" id="v-ps"></span></b><input class="sl" type="range" id="k-ps" min="0" max="2" step=".1"></div>
     <div class="field"><b>letter spacing<span class="rv" id="v-ls"></span></b><input class="sl" type="range" id="k-ls" min="-1" max="3" step=".2"></div>
     <div class="field"><b>word spacing<span class="rv" id="v-ws"></span></b><input class="sl" type="range" id="k-ws" min="-2" max="10" step=".5"></div>
     <hr>
-    <button class="tgl" id="k-justify"><span>[u] justify text</span><i></i></button>
-    <button class="tgl" id="k-bold"><span>[o] bolder text</span><i></i></button>
-    <button class="tgl" id="k-scroll"><span>[w] scroll mode</span><i></i></button>
+    <button class="tgl" id="k-justify"><span><i class="k">[u] </i>justify text</span><i></i></button>
+    <button class="tgl" id="k-bold"><span><i class="k">[o] </i>bolder text</span><i></i></button>
+    <button class="tgl" id="k-scroll"><span><i class="k">[w] </i>scroll mode</span><i></i></button>
     <button id="k-reset" style="width:100%;margin-top:8px"><i class="k">[0] </i>reset to defaults</button>
     <hr>
     <div class="field"><b>dictionary</b></div>
@@ -245,8 +300,19 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   <div id="stage"><div id="viewer"></div><div id="pw"><div id="pgw"><canvas id="cv"></canvas><div id="hlp"></div><div id="tl"></div></div></div></div>
   <div id="bmk" title="bookmarked"></div>
   <div id="bot"><div><span id="bl"></span><span id="br"></span></div></div>
+  <nav id="tbar" class="mo"><div id="tpi"></div><div class="tb"><button data-a="toc">contents</button><button data-a="sq">search</button><button data-a="ab">Aa</button><button data-a="bl">marks</button><button data-a="mb">more</button></div></nav>
 </div>
-<div class="pop" id="help" onclick="toggleHelp()" style="position:fixed;top:50%;left:50%;right:auto;transform:translate(-50%,-50%);z-index:30;max-width:94vw"><pre>reader shortcuts                       [?] or esc: close
+<div id="scrim" onclick="closeAll()"></div>
+<div id="safe" aria-hidden="true"></div>
+<div class="pop sheet" id="help" onclick="toggleHelp()" style="position:fixed;top:50%;left:50%;right:auto;transform:translate(-50%,-50%);z-index:30;max-width:94vw"><div class="mo touch"><b>touch</b><pre>tap the middle            show / hide the bars
+tap the left / right edge previous / next page
+swipe left / right        turn the page
+select text               define, save, highlight
+tap a footnote            read it in place
+pinch, double-tap         zoom (pdf)
+ribbon at the top right   this page is bookmarked
+long-press a book         book actions (also its ⋯)
+</pre><b>keyboard</b></div><pre>reader shortcuts                       [?] or esc: close
 
  library
   j k h l / arrows   move         enter   open
@@ -290,12 +356,13 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   + -  size       [ ]  line height     , .  margins
   y    font       u    justify         o    bolder
   w    scroll mode    0    reset all</pre></div>
-<div class="pop" id="wl" style="position:fixed;top:60px;left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
+<div class="pop sheet" id="wl" style="position:fixed;top:60px;left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
 <div class="pop" id="rv"></div>
 <div class="pop" id="cmd"><div id="cmdsug"></div><div class="cmdrow"><span>:</span><input id="cmdin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="command, tab completes"><button onclick="closeAll()">&times;</button></div></div>
 <div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s), root=document.documentElement;
+const MOB=()=>matchMedia('(max-width:760px),(max-height:500px) and (pointer:coarse)').matches; // phone layout, same query as the css
 pdfjsLib.GlobalWorkerOptions.workerSrc=new URL('lib/pdf.worker.min.js',location.href).href;
 let S={};try{S=JSON.parse(localStorage.getItem('rd')||'{}')}catch(e){}
 S.theme=S.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'night':'light');S.size=S.size||19;S.font=S.font||'serif';
@@ -316,15 +383,17 @@ function applyC(c){const cs=getComputedStyle(root),s=c.document.documentElement.
   s.setProperty('--jt',S.justify?'justify':'left');s.setProperty('--fw',S.bold?'600':'400')}
 /* layout: one integer, even-sized box for the book. epub.js turns pages by sliding `width` px, so half pixels or a stale height = slivers / hidden lines */
 let ANCH=null,LOC=null,BOX=null,laying=false,rzT,pcT,PCTOK=0,PG={sig:'',cnt:[],done:false};
+/* the device's safe areas in px (notch, status bar, home indicator), read from env() through the #safe probe */
+const SAFE=()=>{const c=getComputedStyle($('#safe')),n=v=>Math.round(parseFloat(v)||0);return{t:n(c.paddingTop),b:n(c.paddingBottom),l:n(c.paddingLeft),r:n(c.paddingRight)}};
 function measureBox(){
-  const st=$('#stage'),sw=st.clientWidth,sh=st.clientHeight,res=S.status?Math.max(28,$('#bot').offsetHeight||0):0;
+  const sf=SAFE(),st=$('#stage'),sw=st.clientWidth-sf.l-sf.r,sh=st.clientHeight,res=S.status?Math.max(28,$('#bot').offsetHeight||0):sf.b; // #bot already pads for the home indicator
   let w=Math.max(200,Math.min(sw-2*S.m,Math.round(S.mw*S.size*.52)));w-=w%2;
-  let h=Math.max(200,sh-16-res);h-=h%2;
-  return {w,h,x:Math.floor((sw-w)/2)}}
+  let h=Math.max(200,sh-16-res-sf.t);h-=h%2;
+  return {w,h,x:sf.l+Math.floor((sw-w)/2),y:8+sf.t}}
 function applyBox(b){
   const s=$('#stage'),v=$('#viewer');
   s.style.padding='0';s.style.alignItems='flex-start';s.style.justifyContent='flex-start';
-  v.style.maxWidth='none';v.style.flex='none';v.style.width=b.w+'px';v.style.height=b.h+'px';v.style.margin='8px 0 0 '+b.x+'px'}
+  v.style.maxWidth='none';v.style.flex='none';v.style.width=b.w+'px';v.style.height=b.h+'px';v.style.margin=(b.y||8)+'px 0 0 '+b.x+'px'}
 function fitView(){BOX=measureBox();applyBox(BOX)}
 function applyAll(){if(!rend)return;rend.themes.fontSize(S.size+'px');rend.getContents().forEach(applyC);relayout()}
 /* any size/style change: remember the anchor ONCE, resize, jump back to the anchor. relocated events are ignored while this runs */
@@ -479,13 +548,36 @@ async function lib(){
   const cmp={recent:(a,b)=>(b.opened||0)-(a.opened||0)||b.added-a.added,title:(a,b)=>dn(a).localeCompare(dn(b)),progress:(a,b)=>(b.pct||0)-(a.pct||0),added:(a,b)=>b.added-a.added}[S.lsort];
   const ms=all.filter(m=>S.lfilter==='all'||stOf(m)===S.lfilter).sort(cmp);
   const g=$('#grid');g.innerHTML='';$('#empty').hidden=ms.length>0;
-  $('#empty').textContent=all.length?'nothing in this filter. press [f] to change it.':'no books yet. drop an epub or pdf anywhere, or press [a].';
+  $('#empty').textContent=MOB()?(all.length?'nothing in this filter. tap another one above.':'no books yet. tap + add to pick an epub or pdf.'):(all.length?'nothing in this filter. press [f] to change it.':'no books yet. drop an epub or pdf anywhere, or press [a].');
   ms.forEach(m=>{const c=document.createElement('div');c.className='card'+(m.anon?' anon':'')+(m.done?' done':'');c.dataset.id=m.id;
     const h=[...dn(m)].reduce((a,ch)=>a+ch.charCodeAt(0),0)%360;const stl={done:'finished',unread:'new',reading:Math.round((m.pct||0)*100)+'%'}[stOf(m)];
-    c.innerHTML=`<div class="cv" style="background:hsl(${h} 25% 38%)">${m.cover&&!m.anon?`<img src="${m.cover}" alt="">`:`<span class="cvt">${esc(dn(m))}</span>`}</div><b>${esc(dn(m))}</b><small>${stl}${m.ab!=null?' &middot; \u266a '+tAud(m.ab):''} &middot; ${esc(m.anon?m.type:(m.author||m.type))}</small><div class="bar"><i style="width:${Math.round((m.pct||0)*100)}%"></i></div><button class="an" title="anonymous on/off (p)">[p]</button><button class="dn" title="finished on/off (e)">&#10003;</button><button class="x" title="remove">&times;</button>`;
-    c.onclick=()=>openBook(m.id);
-    c.querySelector('.an').onclick=e=>{e.stopPropagation();toggleAnon(m.id)};c.querySelector('.dn').onclick=e=>{e.stopPropagation();toggleDone(m.id)};c.querySelector('.x').onclick=async e=>{e.stopPropagation();if(confirm('remove "'+dn(m)+'"?')){await tx('m','readwrite',s=>s.delete(m.id));await tx('d','readwrite',s=>s.delete(m.id));DEL[m.id]={u:Date.now(),fp:m.fp||null};delSave();lib();autoSync()}};
+    c.innerHTML=`<div class="cv" style="background:hsl(${h} 25% 38%)">${m.cover&&!m.anon?`<img src="${m.cover}" alt="">`:`<span class="cvt">${esc(dn(m))}</span>`}</div><b>${esc(dn(m))}</b><small>${stl}${m.ab!=null?' &middot; \u266a '+tAud(m.ab):''} &middot; ${esc(m.anon?m.type:(m.author||m.type))}</small><div class="bar"><i style="width:${Math.round((m.pct||0)*100)}%"></i></div><button class="cm" aria-label="book actions">&middot;&middot;&middot;</button><button class="an" title="anonymous on/off (p)">[p]</button><button class="dn" title="finished on/off (e)">&#10003;</button><button class="x" title="remove">&times;</button>`;
+    c.onclick=()=>{if(c.dataset.lp){delete c.dataset.lp;return}openBook(m.id)};
+    c.querySelector('.cm').onclick=e=>{e.stopPropagation();cardMenu(m.id)};
+    let lp;c.addEventListener('touchstart',()=>{clearTimeout(lp);lp=setTimeout(()=>{c.dataset.lp=1;cardMenu(m.id)},550)},{passive:true});
+    ['touchend','touchmove','touchcancel'].forEach(ev=>c.addEventListener(ev,()=>clearTimeout(lp),{passive:true}));
+    c.oncontextmenu=e=>{if(!MOB())return;e.preventDefault();clearTimeout(lp);c.dataset.lp=1;cardMenu(m.id)};
+    c.querySelector('.an').onclick=e=>{e.stopPropagation();toggleAnon(m.id)};c.querySelector('.dn').onclick=e=>{e.stopPropagation();toggleDone(m.id)};c.querySelector('.x').onclick=e=>{e.stopPropagation();removeBook(m)};
     g.appendChild(c)})}
+async function removeBook(m){if(!confirm('remove "'+dn(m)+'"?'))return;await tx('m','readwrite',s=>s.delete(m.id));await tx('d','readwrite',s=>s.delete(m.id));DEL[m.id]={u:Date.now(),fp:m.fp||null};delSave();closeAll();lib();autoSync()}
+/* book actions sheet (phones: the card's ⋯, or long-press). the card is selected so :commands and T act on it */
+async function cardMenu(id){
+  const m=await getM(id);if(!m)return;closeAll();
+  document.querySelectorAll('.card').forEach((c,i)=>{const on=c.dataset.id===id;c.classList.toggle('sel',on);if(on)li=i});
+  const p=$('#cardm'),st={done:'finished',unread:'new',reading:Math.round((m.pct||0)*100)+'% read'}[stOf(m)];
+  p.innerHTML='<div class="hd"><b>'+esc(dn(m))+'</b><small>'+esc(st+' \u00b7 '+(m.anon?m.type:(m.author||m.type)))+'</small></div>'+
+    '<button data-c="open">open</button><button data-c="dn">finished<i class="s">'+(m.done?'on':'off')+'</i></button><button data-c="an">anonymous<i class="s">'+(m.anon?'on':'off')+'</i></button>'+
+    '<button data-c="al">shown name&hellip;'+(m.anon?'<i class="s">'+esc(m.alias||'')+'</i>':'')+'</button><button data-c="au">audiobook time<i class="s">'+(m.ab!=null?'\u266a '+tAud(m.ab):'')+'</i></button><button data-c="rm">remove from library</button>';
+  p.classList.add('o');
+  p.onclick=async e=>{const b=e.target.closest('[data-c]');if(!b)return;const c=b.dataset.c;
+    if(c==='open'){closeAll();openBook(id)}else if(c==='rm')removeBook(m);
+    else if(c==='dn'){await toggleDone(id);cardMenu(id)}else if(c==='an'){await toggleAnon(id);cardMenu(id)}
+    else if(c==='al'){closeAll();toggleAnon(id,true)}else if(c==='au'){closeAll();setAudio()}}}
+function openLMore(){const p=$('#lmore'),was=p.classList.contains('o');closeAll();if(was)return;
+  $('#lm-th').textContent=S.theme;const d=($('#rvbtn').textContent.match(/\d+/)||[''])[0];$('#lm-due').textContent=d?d+' due':'';p.classList.add('o')}
+$('#lmore').onclick=e=>{const b=e.target.closest('[data-l]');if(!b)return;const l=b.dataset.l;
+  if(l==='theme'){cycle();$('#lm-th').textContent=S.theme;return}closeAll();
+  if(l==='words')openWL();else if(l==='review')openReview();else if(l==='cmd')openCmd();else if(l==='help')toggleHelp()};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 /* anonymous books: the shown name + generic cover replace the real ones everywhere on screen. real title is kept for un-hiding */
 const ALIASES=['Q3 Budget Review','Meeting Notes','Tax Documents','Lecture Notes','Meal Prep Ideas','Project Plan v3','Invoice Template','Travel Itinerary','Spreadsheet Tips','Garden Planning','Onboarding Guide','Expense Report','Study Schedule','Shopping List','Insurance Policy','Team Handbook'];
@@ -593,7 +685,7 @@ async function openEpub(buf){
     cur.pos=l.start.cfi;ANCH=cur.pos;cur.pu=Date.now();
     if(book.locations.length())cur.pct=book.locations.percentageFromCfi(l.start.cfi);
     autoFin();putM(cur);upd()});
-  rend.on('click',e=>{if(e.target.closest&&e.target.closest('a'))return;const w=e.view||window;if((w.getSelection()+'').trim())return;zone(e.clientX,w.innerWidth)});
+  rend.on('click',e=>{if(e.target.closest&&e.target.closest('a'))return;const w=e.view||window;if((w.getSelection()+'').trim())return;const fe=w.frameElement;zone(e.clientX+(fe?fe.getBoundingClientRect().left:0),innerWidth)}); // iframe coords -> screen
   rend.on('selected',onSelect);rend.on('rendered',()=>hlSoon(120));rend.on('resized',()=>hlSoon(150));
   rend.on('relocated',()=>{closeDef();hlSoon(250)});
   await rend.display(cur.pos||undefined);renderHL();pageSoon(800);
@@ -604,7 +696,7 @@ async function openPdf(buf){
   $('#stage').style.padding='0';
   PB={};PBD=null;if(MOB())S.pz=null;draw({edge:'start'});pdfOutline()}
 let drawId=0,PD={},OUTL=[],PSEL=null,TOCI=[],PB={},PBD=null;
-const MOB=()=>matchMedia('(max-width:760px)').matches;
+
 /* contents: which entry are we in? epub = last entry whose chapter file is at or before the current one (first entry wins inside one file), pdf = same by page */
 function tocIdx(h){
   try{const f=decodeURIComponent((h||'').split('#')[0]);let x=book.spine.get(f)||book.spine.get((h||'').split('#')[0]);
@@ -794,6 +886,8 @@ function upd(){
   if(cur.type==='pdf'){$('#br').textContent=pg+' / '+pdf.numPages+(!PD.crop&&Math.abs(curZ()-1)>.02?' \u00b7 '+Math.round(curZ()*100)+'%':'')}
   else{const pc=Math.round((cur.pct||0)*100)+'%',pi=pageInfo();
     $('#br').textContent=pi?'p.'+pi.p+' / '+pi.t+' \u00b7 '+pc:(PG.sig&&book?'counting '+PG.cnt.length+'/'+book.spine.spineItems.length+' \u00b7 ':'')+pc}
+  $('#tbar [data-a=toc]').style.display=$('#tb').style.display;
+  $('#tpi').textContent=[chName(),$('#br').textContent].filter(Boolean).join('  \u00b7  '); // phone toolbar: chapter + page
   bmUI()}
 
 /* page count under the CURRENT styles: render each chapter once in a hidden copy of the reader, count its columns. cached per style+size */
@@ -835,11 +929,14 @@ async function runCount(my){
 addEventListener('resize',()=>{if(rend&&cur&&cur.type==='epub'&&rd.style.display==='flex'){laying=true;relayout(250)}},true);
 if(window.ResizeObserver)new ResizeObserver(()=>{
   if(!rend||!cur||cur.type!=='epub'||rd.style.display!=='flex'||!BOX)return;
-  const b=measureBox();if(b.w!==BOX.w||b.h!==BOX.h||b.x!==BOX.x){laying=true;relayout(250)}}).observe($('#stage'));
+  const b=measureBox();if(b.w!==BOX.w||b.h!==BOX.h||b.x!==BOX.x||b.y!==BOX.y){laying=true;relayout(250)}}).observe($('#stage'));
 
 const next=()=>{if(cur.type==='pdf'){if(pg<pdf.numPages){pg++;draw({edge:'start'})}}else rend.next()};
 const prev=()=>{if(cur.type==='pdf'){if(pg>1){pg--;draw({edge:'start'})}}else rend.prev()};
-function zone(){if(anyPop()){closeAll();return}rd.classList.toggle('ch')} // tap anywhere = show/hide bars; pages turn by swipe or keyboard
+function zone(x,w){ // tap = show/hide bars. on phones, with the bars hidden, the outer quarters turn the page instead
+  if(anyPop()){closeAll();return}
+  if(MOB()&&x!=null&&w&&!rd.classList.contains('ch')){if(x<w*.25)return prev();if(x>w*.75)return next()}
+  rd.classList.toggle('ch')}
 /* swipe left/right to turn pages (touch only). ignores vertical-ish drags and text-selection drags */
 function addSwipe(el){
   let x0=null,y0,t0;const w=el.defaultView||window;
@@ -851,7 +948,7 @@ function addSwipe(el){
     if((w.getSelection()+'').trim())return;
     closeDef();dx<0?next():prev()},{passive:true})}
 addSwipe($('#stage'));
-$('#stage').onclick=e=>{if(e.target.closest('#viewer'))return;if((window.getSelection()+'').trim())return;if(cur&&cur.type==='pdf'){const hid=pdfHlAt(e.clientX,e.clientY);if(hid){openHL(hid);return}}if(cur&&cur.type==='pdf'&&!anyPop()){clearTimeout(zT);zT=setTimeout(zone,260);return}zone(e.clientX,innerWidth)};
+$('#stage').onclick=e=>{if(e.target.closest('#viewer'))return;if((window.getSelection()+'').trim())return;if(cur&&cur.type==='pdf'){const hid=pdfHlAt(e.clientX,e.clientY);if(hid){openHL(hid);return}}if(cur&&cur.type==='pdf'&&!anyPop()){clearTimeout(zT);const x=e.clientX;zT=setTimeout(()=>zone(x,innerWidth),260);return}zone(e.clientX,innerWidth)};
 function closePops(){$('#toc').classList.remove('o');$('#pan').classList.remove('o');closeDef()}
 $('#tb').onclick=()=>{$('#pan').classList.remove('o');$('#toc').classList.toggle('o');if($('#toc').classList.contains('o'))markToc(true)};
 $('#ab').onclick=()=>{$('#toc').classList.remove('o');$('#pan').classList.toggle('o')};
@@ -1130,7 +1227,7 @@ function bmHere(){
   const C=new ePub.CFI(),a=LOC.start.cfi,b=LOC.end.cfi;
   return bmList().filter(([,x])=>{try{return x.cfi&&C.compare(x.cfi,a)>=0&&(C.compare(x.cfi,b)<0||C.compare(a,b)===0)}catch(e){return false}}).map(([id])=>id)}
 function bmPos(){const r=$('#bmk');r.style.top=rd.classList.contains('ch')?$('#top').offsetHeight+'px':'0'}
-function bmUI(){$('#bmk').classList.toggle('o',bmHere().length>0);bmPos()}
+function bmUI(){const h=bmHere().length>0;$('#bmk').classList.toggle('o',h);$('#bmb').classList.toggle('on',h);$('#bmb').setAttribute('aria-pressed',h);bmPos()}
 new MutationObserver(bmPos).observe(rd,{attributes:true,attributeFilter:['class']});
 function pageText(){ // the words on screen, for the list
   try{
@@ -1428,7 +1525,7 @@ async function runCmd(raw){
     if(!c){const p=CMDS.filter(x=>x.n.startsWith(w));toast(p.length?'ambiguous: '+p.slice(0,5).map(x=>x.n).join(', '):'unknown command: '+w+' (press : to see them all)');return}
     await c.f(a)
   }catch(e){toast('command failed: '+(e.message||e))}}
-const ci=$('#cmdin');if(matchMedia('(max-width:760px)').matches)ci.placeholder='type a command';
+const ci=$('#cmdin');if(MOB())ci.placeholder='type a command';
 function renderSug(){
   const v=ci.value.trimStart(),first=(v.split(/\s+/)[0]||'').toLowerCase(),box=$('#cmdsug');let list;
   if(/^[\d/]/.test(first)){box.innerHTML='<div class="d">'+(first[0]==='/'?'search the book for this text':'go to this page (pdf) or percent (epub), add % to force percent')+'  ·  enter to run</div>';return}
@@ -1450,10 +1547,15 @@ let SR={q:'',items:[],i:-1},srTok=0,pdfTxt={},epTxt={}; // per-page / per-chapte
 const sq=$('#sq');
 function openQ(id){rd.classList.add('ch');const t=$('#top');t.classList.toggle('qa',id==='sq');t.classList.toggle('qb',id==='lk');const e=$('#'+id);setTimeout(()=>{e.focus();e.select()},0)}
 function focusSearch(){openQ('sq')}
-if(matchMedia('(max-width:760px)').matches){sq.placeholder='search book';$('#lk').placeholder='define a word'}
+if(MOB()){sq.placeholder='search book';$('#lk').placeholder='define a word'}
 [sq,$('#lk')].forEach(i=>i.addEventListener('blur',()=>setTimeout(()=>$('#top').classList.remove('qa','qb'),150)));
-$('#mb').onclick=()=>{const m=$('#more'),was=m.classList.contains('o');closeAll();m.classList.toggle('o',!was)};
-$('#more').onclick=e=>{const a=e.target.dataset&&e.target.dataset.a;if(!a)return;$('#more').classList.remove('o');
+function moreUI(){if(!cur)return;const st={bm:bmHere().length>0,aw:S.awake!==false,sb:!!S.status,an:!!cur.anon,dn:!!cur.done};
+  document.querySelectorAll('#more .s').forEach(i=>{const k=i.dataset.s;i.textContent=k==='au'?(cur.ab!=null?'\u266a '+tAud(cur.ab):''):(st[k]?'on':'off')})}
+$('#mb').onclick=()=>{const m=$('#more'),was=m.classList.contains('o');closeAll();moreUI();m.classList.toggle('o',!was)};
+$('#tbar').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+  if(a==='toc')$('#tb').click();else if(a==='sq')openQ('sq');else if(a==='ab')$('#ab').click();else if(a==='bl')openBM();else if(a==='mb')$('#mb').click()};
+$('#bmb').onclick=()=>toggleBM();
+$('#more').onclick=e=>{const t=e.target.closest&&e.target.closest('[data-a]'),a=t&&t.dataset.a;if(!a)return;$('#more').classList.remove('o');
   if(a==='sq'||a==='lk')openQ(a);else if(a==='hl')openHL();else if(a==='bm')toggleBM();else if(a==='bl')openBM();else if(a==='wl')openWL();else if(a==='rv')openReview();else if(a==='cm')openCmd();else if(a==='jb')jumpBack();else if(a==='aw')toggleAwake();else if(a==='an')toggleAnon(cur.id);else if(a==='dn')toggleDone(cur.id);else if(a==='au')setAudio();else $('#'+a).click()};
 async function doSearch(q){
   const my=++srTok,out=[],pop=$('#sr');closeAll();
