@@ -310,7 +310,13 @@ async function search(page, q) {
     await page.click('#tbar [data-a=mb]'); await wait(300);
     const st = await page.evaluate(() => [...document.querySelectorAll('#more .s')].map(i => i.dataset.s + '=' + i.textContent).join(' '));
     ok('more sheet shows setting states', /bm=on/.test(st) && /aw=on/.test(st) && /dn=on/.test(st), st);
-    await page.click('#scrim', { position: { x: 195, y: 70 } }); await wait(200);
+    await page.click('#more [data-a=bm]'); await wait(300); // a real tap inside a reader sheet: the backdrop must not swallow it
+    ok('tapping an item in a reader sheet works (removes the bookmark)', await page.evaluate(() => !$('#bmb').classList.contains('on')));
+    await page.click('#tbar [data-a=ab]'); await wait(300);
+    await page.click('#pan [data-t=calm]'); await wait(300);
+    ok('tapping a theme in the Aa sheet works', await page.evaluate(() => S.theme === 'calm'));
+    await page.click('#rscrim', { position: { x: 195, y: 70 } }); await wait(200);
+    ok('tapping the reader backdrop closes the sheet', await page.evaluate(() => !document.querySelector('.pop.o')));
     await page.click('#tbar [data-a=toc]'); await wait(300);
     ok('contents opens as a bottom sheet', await page.evaluate(() => $('#toc').classList.contains('o') && Math.round($('#toc').getBoundingClientRect().bottom) === innerHeight));
     await ctx.close();
