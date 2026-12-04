@@ -1,11 +1,13 @@
 // app-shell cache so the app opens instantly and offline. books live in IndexedDB, untouched here.
 // shell files come from cache and refresh in the background (stale-while-revalidate), so a new deploy
 // shows up on the second load with no version bump needed.
-const CACHE = 'reader-shell-v5';
+const CACHE = 'reader-shell-v6';
 const SHARE = 'reader-shared'; // files shared into the app wait here until the page picks them up
-const SHELL = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png'].map(s => new URL(s, self.location).href);
-// only these hosts are cached at runtime (pinned library versions + fonts). github api responses are never cached.
-const CDN = ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+// lib/ holds the pinned epub.js, jszip and pdf.js copies (see lib/LICENSES.md), so a fresh install works with no cdn at all
+const SHELL = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png',
+  './lib/jszip.min.js', './lib/epub.min.js', './lib/pdf.min.js', './lib/pdf.worker.min.js'].map(s => new URL(s, self.location).href);
+// only these hosts are cached at runtime (fonts). github api responses are never cached.
+const CDN = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));

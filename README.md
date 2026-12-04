@@ -4,6 +4,8 @@ Offline epub + pdf reader. One `index.html`, vanilla JS, no build step. Terminal
 
 ## files
 - `index.html` the whole app
+- `lib/` pinned copies of epub.js, JSZip and pdf.js (+ worker), served with the app; licenses in `lib/LICENSES.md`
+- `tests/reader.test.js` browser tests (not shipped, see "working on it")
 - `sw.js`, `manifest.json`, `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` install + offline
 - `kaikki_to_ndjson.py` turns a Wiktionary dump into the offline dictionary file
 
@@ -12,7 +14,7 @@ Put all files in one folder on any static host (https, or localhost). `index.htm
 In a Claude artifact preview it runs, but sync and the service worker are blocked.
 
 ## stack
-epub.js 0.3.93 (from jsdelivr: cdnjs only has the old 0.2.x), pdf.js 3.11.174, JSZip 3.10.1. Books live in IndexedDB; settings in localStorage. Sync uses the GitHub contents API with a fine-grained PAT (Contents: read and write, scoped to the one repo), stored in localStorage on the device.
+epub.js 0.3.93, pdf.js 3.11.174, JSZip 3.10.1, all served from `lib/` (unmodified npm builds), so the app needs no cdn, even on first load. Books live in IndexedDB; settings in localStorage. Sync uses the GitHub contents API with a fine-grained PAT (Contents: read and write, scoped to the one repo), stored in localStorage on the device.
 
 ## features
 - library with covers and progress; epub (paged or scroll) and pdf; five themes (`1`-`5`): light, warm (calm light), calm (calm dark, apple books style), night (dimmed black), black (full-brightness black); typography settings
@@ -29,6 +31,7 @@ epub.js 0.3.93 (from jsdelivr: cdnjs only has the old 0.2.x), pdf.js 3.11.174, J
 - command prompt (`:`): `:42` `:42%` `:/text` `:ch 3` `:theme night` `:size 22` `:open title` `:filter reading` `:sync` and more; tab completes, up/down recalls history, an empty prompt lists every command
 - the contents list marks where you are (`▸`, bold) and scrolls to it when opened (epub and pdf)
 - pdf: fit to text (default on phones, `:fit text`: crops the blank margins so the text is as big as the screen allows), fit to width or whole page, zoom (`+ -`, `:zoom 150`, ctrl+wheel, pinch, double-tap), `j`/`k`/space scroll the page and roll over to the next one, contents from the pdf outline, selectable words (define, save with the sentence), search hits highlighted (`:nohl` clears)
+- bookmarks (`m` on a page adds or removes one, `M` or `:bookmarks` lists them, also in the `⋯` menu): a ribbon shows top-right while the page on screen has a bookmark. epub bookmarks keep the spot at the top of the page, so they still show on the right page after font or size changes. synced
 - highlights on epubs and pdfs: select text, then press `H` or tap the highlight button that appears next to the selection (also in the define popup); `v` lists them, tap a highlight to open the list
 - anonymous books (`p`): alias + plain cover on screen, synced across devices
 - audiobook time (`T`, or `:audio 1:23:45` / `:audio 3h21m`, `:audio clear` removes it; `:audio total 12h30m` sets the audiobook's full length, then `:audio ~` (or `~` at the `T` prompt) guesses your position from reading progress, and the prompt pre-fills that guess): remember where you left off in the audiobook of a book. shows as `♪ 1:23:45` on the library card and bottom-left of the status bar, also in the `⋯` menu on phones. synced
@@ -36,17 +39,17 @@ epub.js 0.3.93 (from jsdelivr: cdnjs only has the old 0.2.x), pdf.js 3.11.174, J
 - android back button: closes popups first, then returns to the library, then leaves the app
 - footnotes open in place (tap the note, `show in book` to go there); tap an image to zoom; `B` jumps back to where you were before a search / contents / link jump; the screen stays on while a book is open (`K` toggles)
 - the mouse cursor hides after 2.5s without movement while reading (not while bars or popups are open); any move or click brings it back
-- swipe to turn pages, tap shows or hides the bars; every action has a key, `?` lists them
+- swipe to turn pages, tap (or `i`) shows or hides the bars; every action has a key, `?` lists them
 - phone layout under 760px (one-row bar, overflow menu, bottom sheets)
 - auto-sync: on load, on closing a book, when the tab hides/shows, when back online, every 5 min
 
 ## data
-IndexedDB `books` v3: `m` (metadata: id, type, title, author, cover, pct, pos, `hl` highlights, `anon`/`alias`, `ab` audiobook seconds, `abt` audiobook total length, `abu` last edit time of either, `pc` cached page count, sync fields), `d` (file bytes), `dict` (dictionary), `words` (saved words).
-Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `words.json`.
+IndexedDB `books` v3: `m` (metadata: id, type, title, author, cover, pct, pos, `hl` highlights, `bm` bookmarks, `anon`/`alias`, `ab` audiobook seconds, `abt` audiobook total length, `abu` last edit time of either, `pc` cached page count, sync fields), `d` (file bytes), `dict` (dictionary), `words` (saved words).
+Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `bookmarks.json`, `words.json`.
 
 ## sync rules
 - progress: prompt only if both devices moved since the last sync, otherwise newest wins
-- highlights, anonymous setting, finished state and audiobook time: per item, newest wins, deletes are tombstones, no prompt
+- highlights, bookmarks, anonymous setting, finished state and audiobook time: per item, newest wins, deletes are tombstones, no prompt
 - audiobook time lives in `progress.json` (`ab`, `abt`, `abu`), no extra repo file; `:audio clear` stores `null` with a new `abu`, so the clear syncs too
 - the page count cache (`pc`) is local only, never synced
 - downloads use GitHub's raw media type (the JSON endpoint returns empty content over 1 MB)
@@ -55,7 +58,9 @@ Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `words.json`.
 - epub.js paginates with CSS columns and turns pages by sliding exactly `width` px. the book box is one integer, even-sized `div` (`measureBox` / `applyBox`), positioned with a left margin, not flex centering. half pixels or a stale height show slivers of the neighbouring page or hide lines. never set max-width or padding on the book body.
 - the bottom status bar overlays the stage (`position:absolute`) instead of resizing it. `measureBox` reserves its height up front so text never sits under it.
 - resize events make epub.js re-anchor to the start of the current page. `relocated` is ignored while `laying` is true, and the position anchor (`ANCH`) only updates on a real page turn, so resizing and changing styles never walk the saved position backwards. `relayout()` = remember anchor once, resize, display anchor.
-- epub jumps (search results, contents, highlights, notes, `:` commands) go through `goTo()`, never `rend.display` directly. it sets `ANCH` to the target so a relayout in flight (the phone keyboard closing after a search) lands on the target instead of the old page, saves the spot if `relocated` was muted, and once the chapter's fonts load re-displays the target if it isn't on screen (epub.js picks the page before fonts settle).
+- epub jumps (search results, contents, highlights, bookmarks, notes, `:` commands) go through `goTo()`, never `rend.display` directly. it sets `ANCH` to the target so a relayout in flight (the phone keyboard closing after a search) lands on the target instead of the old page, saves the spot if `relocated` was muted, and once the chapter's fonts load re-displays the target if it isn't on screen (epub.js picks the page before fonts settle). `relayout()` does the same check after it re-displays the anchor.
+- bookmarks: an epub page "has" a bookmark when its cfi is at or after the page's start and before its end (`bmHere`), so a bookmark never shows on two pages. `upd()` refreshes the ribbon (`bmUI`) on every position change. the list reuses the highlights popup (`#hl`, `dataset.k` says which list it is). highlights and bookmarks sync through the same merge (`syncPer`).
+- search caches each chapter's lowercased text (`epTxt`, like `pdfTxt` for pdfs) on the first search, so later searches skip chapters that cannot match.
 - the page counter renders a hidden `ePub.Rendition` offscreen. it is stale-guarded with `PCTOK` and restarts whenever size or style changes. it can be off by a page or two if embedded fonts or images load late.
 - pdf fit to text clips the page inside `#pgw` (`overflow:hidden`) and shifts the canvas, text layer and highlight layer left by the margin (`PD.cx`). highlight rects are fractions of the whole page (measured on `#cv`, not `#pgw`). the crop bounds are the median text extent of ~9 sampled pages, widened per page when that page's text is wider, so text is never cut off; scanned pdfs with no text fall back to fit width. phones reset the zoom to fit-to-text for each pdf, and ignore resizes where only the height changed (the address bar sliding), which used to redraw the page and flicker.
 - contents marking: epub picks the last entry whose chapter file is at or before the current one; several entries inside one file (anchors) all count as that file, the first wins.
@@ -66,7 +71,7 @@ Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `words.json`.
 - oled pixel shift uses the CSS `translate` property (separate from `transform`, so it composes with the bars' slide-in).
 - a GitHub 404 on a private repo usually means the token cannot see that repo.
 - share target is registered at install time: after changing `manifest.json`, reinstall the app (or wait for chrome to update it)
-- `sw.js` refreshes the app files in the background and never caches api.github.com.
+- `sw.js` refreshes the app files (and `lib/`) in the background and never caches api.github.com. `lib/` is in the install list, so a fresh install works offline right away.
 
 ## not done
 - import books already in the repo; files over ~50 MB (no LFS); backup zip
@@ -75,7 +80,8 @@ Repo: `books/<id>.<ext>`, `progress.json`, `highlights.json`, `words.json`.
 - ideas: audiobook `:audio +5m` nudges, jump the book to the audiobook position, panic key, more themes, stats, read aloud, more formats
 
 ## working on it
-- Sections are marked `/* library */`, `/* dictionary */`, `/* sync */`, `/* highlights */`, `/* search in book */`, `/* layout */`, `/* oled care */`.
+- Sections are marked `/* library */`, `/* dictionary */`, `/* sync */`, `/* highlights */`, `/* bookmarks */`, `/* search in book */`, `/* layout */`, `/* oled care */`.
 - After edits, syntax-check the inline script (extract it, run `node --check`).
-- Real-browser tests: `npm i puppeteer-core @sparticuz/chromium epubjs@0.3.93 jszip@3.10.1 pdfjs-dist@3.11.174`, serve the folder on localhost, and answer the CDN script requests from `node_modules`. Serve `pdf.worker.min.js` from a second localhost port (a worker's request can't be intercepted). A real epub: `futurepress/epub.js` `test/fixtures/alice.epub`.
-- Still untested in a real browser: the integer box, `relayout`, and the page counter. Test resize-and-back, tap-to-show-bar, and a few page turns on a phone before trusting them.
+- Browser tests: `node tests/reader.test.js` (needs Playwright and its Chromium: `npm i -g playwright && npx playwright install chromium`). It opens `index.html` from disk with no server, makes its own test epub and pdf, cuts off the network and fakes the GitHub API in memory. Covers: search jumps at two window sizes, repeat-search chapter skipping, resize-and-back and text size changes keeping your place, epub and pdf bookmarks (ribbon, list, delete), bookmark sync merging, and that no cdn is requested. Takes about 2 minutes; exits non-zero on a failure.
+- Opened from `file://`, pdf.js can't start its worker and runs it on the main thread instead; that is fine for tests. A real epub to try by hand: `futurepress/epub.js` `test/fixtures/alice.epub`.
+- Still untested on a real phone: the integer box, tap-to-show-bar, and the page counter.

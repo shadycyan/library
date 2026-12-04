@@ -12,9 +12,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Literata:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script src="lib/epub.min.js"></script>
+<script src="lib/pdf.min.js"></script>
 <style>
 :root{--bg:#fff;--fg:#1c1c1e;--mut:#8a8a8e;--ui:#f4f4f6;--ln:#0a60d0;--bd:#e3e3e7;--img:1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 :root[data-theme=warm]{--bg:#f4ecd8;--fg:#5b4636;--mut:#9a8670;--ui:#ebe1c8;--ln:#8a5a2b;--bd:#dccfb0}
@@ -106,6 +106,8 @@ hr{border:0;border-top:1px solid var(--bd);margin:12px 0}
 
 /* tui */
 :root{--mono:"Geist Mono",ui-monospace,"JetBrains Mono","Cascadia Mono",SFMono-Regular,Menlo,Consolas,monospace;--sans:Geist,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+/* bookmark ribbon: top-right while the page on screen has a bookmark; slides below the top bar when the bar shows (top set in bmPos) */
+#bmk{position:absolute;top:0;right:18px;width:14px;height:22px;z-index:4;display:none;pointer-events:none;background:var(--ln);clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%);transition:top .18s;translate:var(--sx,0px) var(--sy,0px)}#bmk.o{display:block}#hl a:hover button,#hl a.cur button{color:inherit;background:transparent}:root[data-oled] #bmk{opacity:.6}
 *{border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 body,button,input,select,textarea,#lib h1,.cv,#def .hw,#rv .rw{font-family:var(--sans)}
 code,kbd,samp,pre{font-family:var(--mono)}
@@ -212,7 +214,7 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   <div class="pop" id="fn" style="width:300px;max-width:78vw;font-size:14px;line-height:1.45;gap:6px"></div>
   <div class="pop" id="zoom" onclick="closeAll()"></div>
   <button id="jb" onclick="jumpBack()"><i class="k">[B] </i>&#8617; back to where you were</button>
-  <div class="pop" id="more"><button data-a="sq">search in book</button><button data-a="lk">define a word</button><button data-a="hl">highlights</button><button data-a="wl">saved words</button><button data-a="rv">review words</button><button data-a="cm">command&hellip;</button><button data-a="jb">back to where i was</button><button data-a="aw">keep screen on / off</button><button data-a="sb">status bar on / off</button><button data-a="zb">fullscreen</button><button data-a="an">anonymous on / off</button><button data-a="dn">finished on / off</button><button data-a="au">audiobook time</button><button data-a="hb">help</button></div>
+  <div class="pop" id="more"><button data-a="sq">search in book</button><button data-a="lk">define a word</button><button data-a="bm">bookmark this page</button><button data-a="bl">bookmarks</button><button data-a="hl">highlights</button><button data-a="wl">saved words</button><button data-a="rv">review words</button><button data-a="cm">command&hellip;</button><button data-a="jb">back to where i was</button><button data-a="aw">keep screen on / off</button><button data-a="sb">status bar on / off</button><button data-a="zb">fullscreen</button><button data-a="an">anonymous on / off</button><button data-a="dn">finished on / off</button><button data-a="au">audiobook time</button><button data-a="hb">help</button></div>
   <div class="pop" id="hl" style="left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
   <div class="pop" id="sr" style="left:12px;right:auto;width:520px;max-width:92vw;gap:0"></div>
   <div class="pop" id="pan">
@@ -241,6 +243,7 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   </div>
   <div class="pop" id="def"></div>
   <div id="stage"><div id="viewer"></div><div id="pw"><div id="pgw"><canvas id="cv"></canvas><div id="hlp"></div><div id="tl"></div></div></div></div>
+  <div id="bmk" title="bookmarked"></div>
   <div id="bot"><div><span id="bl"></span><span id="br"></span></div></div>
 </div>
 <div class="pop" id="help" onclick="toggleHelp()" style="position:fixed;top:50%;left:50%;right:auto;transform:translate(-50%,-50%);z-index:30;max-width:94vw"><pre>reader shortcuts                       [?] or esc: close
@@ -263,6 +266,7 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   /         search in book    n / N   next / prev match
   d         define a word (also: select a word in an epub)
   H         highlight selection (epub, pdf)   v   list highlights
+  m         bookmark this page on/off   M   list bookmarks (a ribbon shows on bookmarked pages)
   p         anonymous on/off   P   set the shown name
   e         finished on/off (also set automatically at 98%)
   s         save the looked-up word   W   saved words
@@ -274,7 +278,7 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
   :         command prompt: :42 :42% :/text :theme night :size 22 ... tab completes
             tap a footnote to read it in place, tap an image to zoom
   c         contents          a   appearance panel
-  m         top bar           b   status bar (shows p.N / total and %)
+  i         top bar           b   status bar (shows p.N / total and %)
   z         fullscreen        t   cycle theme
   1-5       light / warm / calm / night / black
   esc       close popup, then back to library
@@ -292,7 +296,7 @@ i.k,i.w,i.m{font-style:normal}.m{display:none}
 <div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s), root=document.documentElement;
-pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+pdfjsLib.GlobalWorkerOptions.workerSrc=new URL('lib/pdf.worker.min.js',location.href).href;
 let S={};try{S=JSON.parse(localStorage.getItem('rd')||'{}')}catch(e){}
 S.theme=S.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'night':'light');S.size=S.size||19;S.font=S.font||'serif';
 S.lh=S.lh||1.6;S.m=S.m??28;S.mw=S.mw||65;S.ps=S.ps??1;S.ls=S.ls??0;S.ws=S.ws??0;S.justify=!!S.justify;S.bold=!!S.bold;S.scroll=!!S.scroll;
@@ -329,7 +333,7 @@ function relayout(delay=140){
   laying=true;clearTimeout(rzT);applyBox(BOX=measureBox());
   rzT=setTimeout(async()=>{
     const a=ANCH||(LOC&&LOC.start&&LOC.start.cfi),b=BOX=measureBox();applyBox(b);
-    try{rend.resize(b.w,b.h);await sleep(120);if(a)await rend.display(a)}catch(e){}
+    try{rend.resize(b.w,b.h);await sleep(120);if(a){await rend.display(a);if(isCfi(a)){await settle();if(!onPage(a))await rend.display(a)}}}catch(e){} // same late-layout check as goTo
     await sleep(60);laying=false;
     if(JMP&&LOC&&LOC.start){JMP=false;cur.pos=ANCH=LOC.start.cfi;cur.pu=Date.now();if(book.locations.length())cur.pct=book.locations.percentageFromCfi(cur.pos);putM(cur)} // a jump landed while relocated was muted: save it
     upd();hlSoon(100);pageSoon(300)},delay)}
@@ -340,12 +344,13 @@ let JMP=false,goTok=0;
 async function goTo(t){
   if(!rend)return;const my=++goTok;ANCH=t;if(laying)JMP=true;
   try{await rend.display(t)}catch(e){return}
-  if(typeof t!=='string'||!t.startsWith('epubcfi('))return;
-  for(let i=0;i<2;i++){
-    await sleep(120);try{const c=rend.getContents()[0];if(c&&c.document.fonts)await c.document.fonts.ready}catch(e){}
-    while(laying&&my===goTok)await sleep(80);
-    if(!rend||my!==goTok||onPage(t))return;
+  if(!isCfi(t))return;
+  for(let i=0;i<3;i++){
+    await settle();while(laying&&my===goTok)await sleep(80);
+    if(!rend||my!==goTok||onPage(t)||i===2)return;
     try{await rend.display(t)}catch(e){return}}}
+const isCfi=t=>typeof t==='string'&&t.startsWith('epubcfi(');
+async function settle(){await sleep(120);try{const c=rend&&rend.getContents()[0];if(c&&c.document.fonts)await c.document.fonts.ready}catch(e){}}
 function onPage(t){try{const l=rend.currentLocation()||rend.location;if(!l||!l.start||!l.end)return true;const C=new ePub.CFI();return C.compare(t,l.start.cfi)>=0&&C.compare(t,l.end.cfi)<=0}catch(e){return true}}
 const THEMES=['light','warm','calm','night','black'],oled=()=>S.theme==='night'||S.theme==='black',darkT=()=>oled()||S.theme==='calm';
 function setTheme(t){S.theme=t;root.dataset.theme=t;root.toggleAttribute('data-oled',oled());document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
@@ -564,7 +569,7 @@ async function openBook(id){
 async function back(){
   clearTimeout(curT);setCur(false);
   try{rend&&rend.destroy();book&&book.destroy();pdf&&pdf.destroy()}catch(e){}
-  rend=book=pdf=null;$('#viewer').innerHTML='';$('#viewer').style.cssText='';$('#stage').style.cssText='';ANCH=LOC=null;laying=false;clearTimeout(rzT);clearTimeout(pcT);PCTOK++;PG={sig:'',cnt:[],done:false};pdfTxt={};SR={q:'',items:[],i:-1};hlShown={};LASTSEL=null;JUMPS=[];OUTL=[];TOCI=[];PB={};PBD=null;PD={};PSEL=null;$('#jb').classList.remove('o');autoSync();rd.style.display='none';$('#lib').style.display='';closePops();lib()}
+  rend=book=pdf=null;$('#viewer').innerHTML='';$('#viewer').style.cssText='';$('#stage').style.cssText='';ANCH=LOC=null;laying=false;clearTimeout(rzT);clearTimeout(pcT);PCTOK++;PG={sig:'',cnt:[],done:false};pdfTxt={};epTxt={};SR={q:'',items:[],i:-1};hlShown={};LASTSEL=null;JUMPS=[];OUTL=[];TOCI=[];PB={};PBD=null;PD={};PSEL=null;$('#jb').classList.remove('o');autoSync();rd.style.display='none';$('#lib').style.display='';closePops();lib()}
 const styleHook=c=>{
   const st=c.document.createElement('style');
   st.textContent='html,body{background:var(--bg)!important;color:var(--fg)!important;line-height:var(--lh)!important}body *{color:inherit!important;background-color:transparent!important}body,body *:not(pre):not(code){font-family:var(--ff)!important;font-weight:var(--fw)!important;letter-spacing:var(--ls)!important;word-spacing:var(--ws)!important;text-align:var(--jt)!important}p,li{margin-bottom:var(--ps)!important}a,a *{color:var(--ln)!important;font-weight:var(--fw)!important}img,svg{max-width:100%!important}img{max-height:92vh!important;object-fit:contain;filter:brightness(var(--img,1))}html.nocur,html.nocur *{cursor:none!important}';
@@ -779,7 +784,8 @@ function upd(){
   if(!cur)return;
   if(cur.type==='pdf'){$('#br').textContent=pg+' / '+pdf.numPages+(!PD.crop&&Math.abs(curZ()-1)>.02?' \u00b7 '+Math.round(curZ()*100)+'%':'')}
   else{const pc=Math.round((cur.pct||0)*100)+'%',pi=pageInfo();
-    $('#br').textContent=pi?'p.'+pi.p+' / '+pi.t+' \u00b7 '+pc:(PG.sig&&book?'counting '+PG.cnt.length+'/'+book.spine.spineItems.length+' \u00b7 ':'')+pc}}
+    $('#br').textContent=pi?'p.'+pi.p+' / '+pi.t+' \u00b7 '+pc:(PG.sig&&book?'counting '+PG.cnt.length+'/'+book.spine.spineItems.length+' \u00b7 ':'')+pc}
+  bmUI()}
 
 /* page count under the CURRENT styles: render each chapter once in a hidden copy of the reader, count its columns. cached per style+size */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -842,7 +848,7 @@ $('#tb').onclick=()=>{$('#pan').classList.remove('o');$('#toc').classList.toggle
 $('#ab').onclick=()=>{$('#toc').classList.remove('o');$('#pan').classList.toggle('o')};
 $('#bk').onclick=back;
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setTheme(b.dataset.t));
-/* real browser fullscreen for an immersive reading mode -- distinct from 'm', which just hides our own chrome bars */
+/* real browser fullscreen for an immersive reading mode -- distinct from 'i', which just hides our own chrome bars */
 function toggleFS(){
   if(!document.fullscreenElement&&!document.webkitFullscreenElement){
     const el=document.documentElement,req=el.requestFullscreen||el.webkitRequestFullscreen;
@@ -862,7 +868,7 @@ function key(e){
     if(upk){pdfPrev(big?.85:.2);e.preventDefault();return}}
   if(['ArrowRight','ArrowDown','l','j','PageDown'].includes(k)||(k===' '&&!e.shiftKey))next();
   else if(['ArrowLeft','ArrowUp','h','k','PageUp'].includes(k)||(k===' '&&e.shiftKey))prev();
-  else if(k==='Escape'){anyPop()?closeAll():back()}else if(k==='t')cycle();else if(k==='m')rd.classList.toggle('ch');else if(k==='z')toggleFS();
+  else if(k==='Escape'){anyPop()?closeAll():back()}else if(k==='t')cycle();else if(k==='i')rd.classList.toggle('ch');else if(k==='m')toggleBM();else if(k==='M')openBM();else if(k==='z')toggleFS();
   else if(k==='Home'||k==='g')jump(-1);else if(k==='End'||k==='G')jump(1);
   else if(k==='c')$('#tb').click();else if(k==='a')$('#ab').click();else if(k==='b')toggleStat();else if(k==='?')toggleHelp();
   else if(k==='/')focusSearch();else if(k==='d')openQ('lk');else if(k==='n'&&SR.items.length)gotoRes(SR.i+1,false);else if(k==='N'&&SR.items.length)gotoRes(SR.i-1,false);else if(k==='H')addHL();else if(k==='v')openHL();else if(k==='p')toggleAnon(cur.id);else if(k==='P')toggleAnon(cur.id,true);else if(k==='e')toggleDone(cur.id);else if(k==='s')saveWord();else if(k==='W')openWL();else if(k==='B')jumpBack();else if(k==='K')toggleAwake();else if(k==='T')setAudio();else if(k==='R')openReview();else if(k==='0'&&cur.type!=='pdf')resetStyle();else if(k===':')openCmd()
@@ -938,7 +944,7 @@ async function syncAll(manual){
         catch(err){if(/409|422/.test(err.message)&&attempt===0)continue;throw err}}
       for(const[m,u]of post){m.ghU=u;m.gs=Date.now();await putM(m)}
       break}
-    await syncHL();await syncWords();lib();ghStat('synced '+new Date().toLocaleTimeString());fillCovers()
+    await syncHL();await syncBM();await syncWords();lib();ghStat('synced '+new Date().toLocaleTimeString());fillCovers()
   }catch(e){ghStat(/404/.test(e.message)?'sync failed: github says not found. for a private repo this almost always means the token cannot see it: check it is scoped to this repo with Contents set to read and write':'sync failed: '+e.message)}
   finally{syncing=false}}
 $('#gh-sync').onclick=()=>syncAll(true);
@@ -1004,31 +1010,76 @@ function openHL(fid){
   if(!cur||(cur.type!=='epub'&&cur.type!=='pdf'))return;
   const pm=cur.type==='pdf',p=$('#hl'),L=cur.hl||{},y0=x=>((x.rects||[])[0]||[0,0])[1];
   const items=Object.entries(L).filter(([,x])=>!x.del).sort((a,b)=>pm?((a[1].page-b[1].page)||(y0(a[1])-y0(b[1]))):(a[1].t-b[1].t));
-  closeAll();
+  closeAll();p.dataset.k='hl';
   p.innerHTML='<div class="field"><b>'+items.length+' highlights</b> &middot; click to jump &middot; [x] delete &middot; esc close</div>'+(items.map(([id,x])=>'<a data-id="'+id+'"'+(id===fid?' class="cur"':'')+'><span>'+esc(x.pdf?'p.'+x.page:new Date(x.t).toLocaleDateString())+'</span> '+esc(x.text.length>140?x.text.slice(0,140)+'\u2026':x.text)+' <button data-del="'+id+'">[x]</button></a>').join('')||'<div class="field">none yet. select text, then press H</div>');
   p.classList.add('o');
   p.querySelectorAll('a').forEach(a=>a.onclick=e=>{if(e.target.dataset.del)return;p.classList.remove('o');pushJump();const x=L[a.dataset.id];if(x.pdf){pg=x.page;draw({edge:'start',revealHl:a.dataset.id})}else goTo(x.cfi)});
   p.querySelectorAll('button[data-del]').forEach(b=>b.onclick=e=>{e.stopPropagation();delHL(b.dataset.del)})}
 function delHL(id){const x=cur.hl[id];cur.hl[id]={...(x.pdf?{pdf:1,page:x.page}:{cfi:x.cfi}),t:x.t,del:true,u:Date.now()};putM(cur);renderHL();openHL();autoSync()}
-async function syncHL(){
+/* per-item newest-wins merge of one field of every book (m.hl, m.bm) with one repo file; deletes are tombstones */
+const syncHL=()=>syncPer('highlights.json','hl',renderHL),syncBM=()=>syncPer('bookmarks.json','bm',bmUI);
+async function syncPer(file,key,redraw){
   for(let a=0;a<2;a++){
-    const f=await ghGet('highlights.json');
+    const f=await ghGet(file);
     const R=f?JSON.parse(decodeURIComponent(escape(atob(f.content.replace(/\n/g,''))))):{};
     const N=JSON.parse(JSON.stringify(R));let changed=false;
     const ms=await tx('m','readonly',s=>s.getAll());
     for(let m of ms){
       if(cur&&m.id===cur.id&&rd.style.display==='flex')m=cur;
-      const L=m.hl||{},B=N[m.id]=N[m.id]||{};let dirty=false;
+      const L=m[key]||{},B=N[m.id]=N[m.id]||{};let dirty=false;
       for(const id in B)if(!L[id]||(B[id].u||0)>(L[id].u||0)){L[id]=B[id];dirty=true}
       for(const id in L)if(!B[id]||(L[id].u||0)>(B[id].u||0)){B[id]=L[id];changed=true}
       if(!Object.keys(B).length)delete N[m.id];
-      if(dirty){m.hl=L;await putM(m);if(m===cur)renderHL()}}
+      if(dirty){m[key]=L;await putM(m);if(m===cur)redraw()}}
     if(changed){
-      try{await ghPut('highlights.json',btoa(unescape(encodeURIComponent(JSON.stringify(N,null,2)))),f&&f.sha,'sync highlights')}
+      try{await ghPut(file,btoa(unescape(encodeURIComponent(JSON.stringify(N,null,2)))),f&&f.sha,'sync '+file.replace('.json',''))}
       catch(err){if(/409|422/.test(err.message)&&a===0)continue;throw err}}
     break}}
 // re-colour highlights when the theme changes
 const _setTheme=setTheme;setTheme=function(t){_setTheme(t);renderHL()};
+
+/* bookmarks */
+/* stored per book as {id:{cfi|pdf+page, ch, pct, text, t, u, del}}. epub keeps the cfi at the top of the page when it was added,
+   and a page "has" the bookmark while that cfi is on it, so bookmarks survive font, size and margin changes. synced via bookmarks.json like highlights */
+const bmList=()=>Object.entries((cur&&cur.bm)||{}).filter(([,x])=>!x.del);
+function bmHere(){
+  if(!cur||rd.style.display!=='flex')return[];
+  if(cur.type==='pdf')return bmList().filter(([,x])=>x.pdf&&x.page===pg).map(([id])=>id);
+  if(!rend||!LOC||!LOC.start||!LOC.end)return[];
+  const C=new ePub.CFI(),a=LOC.start.cfi,b=LOC.end.cfi;
+  return bmList().filter(([,x])=>{try{return x.cfi&&C.compare(x.cfi,a)>=0&&(C.compare(x.cfi,b)<0||C.compare(a,b)===0)}catch(e){return false}}).map(([id])=>id)}
+function bmPos(){const r=$('#bmk');r.style.top=rd.classList.contains('ch')?$('#top').offsetHeight+'px':'0'}
+function bmUI(){$('#bmk').classList.toggle('o',bmHere().length>0);bmPos()}
+new MutationObserver(bmPos).observe(rd,{attributes:true,attributeFilter:['class']});
+function pageText(){ // the words on screen, for the list
+  try{
+    if(cur.type==='pdf')return(PD.words||[]).slice(0,40).map(w=>w.t).join(' ').slice(0,140);
+    const c=rend.getContents()[0],a=rend.getRange(LOC.start.cfi),b=rend.getRange(LOC.end.cfi),r=c.document.createRange();
+    r.setStart(a.startContainer,a.startOffset);r.setEnd(b.endContainer,b.endOffset);return r.toString().replace(/\s+/g,' ').trim().slice(0,140)}catch(e){return''}}
+function chName(){ // contents entry the page is in (same rule as the contents marker)
+  if(!TOCI.length)return'';let best=-1,bv=-1;
+  if(cur.type==='pdf')TOCI.forEach((t,i)=>{if(t.p<=pg-1&&t.p>bv){best=i;bv=t.p}});
+  else{const ci=LOC&&LOC.start?LOC.start.index:-1;TOCI.forEach((t,i)=>{if(t.x==null)t.x=tocIdx(t.h);if(t.x>=0&&t.x<=ci&&t.x>bv){best=i;bv=t.x}})}
+  return best>=0?TOCI[best].a.textContent.trim():''}
+function toggleBM(){
+  if(!cur||rd.style.display!=='flex')return;
+  const L=cur.bm=cur.bm||{},here=bmHere(),now=Date.now();
+  if(here.length){here.forEach(id=>{const x=L[id];L[id]={...(x.pdf?{pdf:1,page:x.page}:{cfi:x.cfi}),t:x.t,del:true,u:now}});toast('bookmark removed')}
+  else if(cur.type==='pdf'){L[crypto.randomUUID()]={pdf:1,page:pg,ch:chName(),text:pageText(),t:now,u:now};toast('bookmarked page '+pg)}
+  else{if(!LOC||!LOC.start)return toast('wait for the page to load');L[crypto.randomUUID()]={cfi:LOC.start.cfi,ch:chName(),pct:cur.pct||0,text:pageText(),t:now,u:now};toast('bookmarked')}
+  putM(cur);bmUI();if($('#hl').classList.contains('o')&&$('#hl').dataset.k==='bm')openBM();autoSync()}
+function openBM(){
+  if(!cur||rd.style.display!=='flex')return;
+  const p=$('#hl'),L=cur.bm||{},here=bmHere(),C=new ePub.CFI();
+  const items=bmList().sort((a,b)=>{if(cur.type==='pdf')return a[1].page-b[1].page;try{return C.compare(a[1].cfi,b[1].cfi)}catch(e){return a[1].t-b[1].t}});
+  closeAll();p.dataset.k='bm';
+  p.innerHTML='<div class="field"><b>'+items.length+' bookmark'+(items.length===1?'':'s')+'</b> &middot; m adds / removes this page &middot; click to jump &middot; [x] delete &middot; esc close</div>'+(items.map(([id,x])=>{
+    const where=x.pdf?'p.'+x.page:Math.round((x.pct||0)*100)+'%',lab=[where,x.ch].filter(Boolean).join(' \u00b7 ');
+    return '<a data-id="'+id+'"'+(here.includes(id)?' class="cur"':'')+'><span>'+esc(lab)+'</span> '+esc(x.text||'')+' <button data-del="'+id+'">[x]</button></a>'}).join('')||'<div class="field">none yet. press m on a page to bookmark it</div>');
+  p.classList.add('o');
+  p.querySelectorAll('a').forEach(a=>a.onclick=e=>{if(e.target.dataset.del)return;p.classList.remove('o');const x=L[a.dataset.id];if(!x)return;pushJump();if(x.pdf){pg=Math.min(x.page,pdf.numPages);draw({edge:'start'})}else goTo(x.cfi)});
+  p.querySelectorAll('button[data-del]').forEach(b=>b.onclick=e=>{e.stopPropagation();delBM(b.dataset.del)})}
+function delBM(id){const x=cur.bm[id];cur.bm[id]={...(x.pdf?{pdf:1,page:x.page}:{cfi:x.cfi}),t:x.t,del:true,u:Date.now()};putM(cur);bmUI();openBM();autoSync()}
 
 /* saved words (flashcards): {w, l?, d:[{p,g[],ipa}], ctx, book, t, u, del}. synced via words.json, newest edit per word wins, deletes are tombstones */
 const getW=w=>tx('words','readonly',s=>s.get(w)),putW=x=>tx('words','readwrite',s=>s.put(x)),allW=()=>tx('words','readonly',s=>s.getAll());
@@ -1256,6 +1307,8 @@ const CMDS=[
  {n:'words',a:[],u:'',d:'saved words list',f:()=>openWL()},
  {n:'review',a:['rv'],u:'',d:'review saved words',f:()=>openReview()},
  {n:'export',a:[],u:'',d:'download saved words for Anki',f:()=>exportWords()},
+ {n:'bookmark',a:['bm','mark'],u:'[on|off]',d:'bookmark this page (no argument: toggle)',f:a=>{if(!needBook())return;const on=bmHere().length>0;if(onoff(a,on)!==on)toggleBM()}},
+ {n:'bookmarks',a:['marks','bms'],u:'',d:'list bookmarks in this book',f:()=>{if(needBook())openBM()}},
  {n:'highlights',a:['hl'],u:'',d:'list highlights in this book',f:()=>{if(needBook())openHL()}},
  {n:'zoom',a:[],u:'<50-600>',d:'pdf zoom, in % of the page width',f:a=>{if(!needBook())return;if(cur.type!=='pdf')return toast('zoom is for pdfs. use :size for epubs');const v=num(a,50,600);if(v!=null)setZoom(v/100)}},
  {n:'fit',a:[],u:'width|page|text',d:'pdf: fit the page width, the whole page, or just the text (crops margins)',f:a=>{if(!needBook())return;if(cur.type!=='pdf')return toast('fit is for pdfs');a=a.toLowerCase();if(a==='width'||a==='page'||a==='text')setFit(a);else toast('fit width, page or text')}},
@@ -1312,7 +1365,7 @@ ci.addEventListener('keydown',e=>{
   else if(e.key==='Tab'){e.preventDefault();const f=ci.value.trimStart().split(/\s+/)[0].toLowerCase();if(!/\s/.test(ci.value)&&!/^[\d/]/.test(f)){const c=CMDS.find(c=>c.n.startsWith(f));if(c){ci.value=c.n+' ';renderSug()}}}
   else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();if(!CH.length)return;chI=e.key==='ArrowUp'?(chI<0?CH.length-1:Math.max(0,chI-1)):(chI<0?-1:chI+1);if(chI>=CH.length||chI<0){chI=-1;ci.value=''}else ci.value=CH[chI];renderSug()}});
 /* search in book: epub via epub.js section.find, pdf via per-page text (cached), no text layer needed */
-let SR={q:'',items:[],i:-1},srTok=0,pdfTxt={};
+let SR={q:'',items:[],i:-1},srTok=0,pdfTxt={},epTxt={}; // per-page / per-chapter lowercased text, so repeat searches skip what cannot match
 const sq=$('#sq');
 function openQ(id){rd.classList.add('ch');const t=$('#top');t.classList.toggle('qa',id==='sq');t.classList.toggle('qb',id==='lk');const e=$('#'+id);setTimeout(()=>{e.focus();e.select()},0)}
 function focusSearch(){openQ('sq')}
@@ -1320,7 +1373,7 @@ if(matchMedia('(max-width:760px)').matches){sq.placeholder='search book';$('#lk'
 [sq,$('#lk')].forEach(i=>i.addEventListener('blur',()=>setTimeout(()=>$('#top').classList.remove('qa','qb'),150)));
 $('#mb').onclick=()=>{const m=$('#more'),was=m.classList.contains('o');closeAll();m.classList.toggle('o',!was)};
 $('#more').onclick=e=>{const a=e.target.dataset&&e.target.dataset.a;if(!a)return;$('#more').classList.remove('o');
-  if(a==='sq'||a==='lk')openQ(a);else if(a==='hl')openHL();else if(a==='wl')openWL();else if(a==='rv')openReview();else if(a==='cm')openCmd();else if(a==='jb')jumpBack();else if(a==='aw')toggleAwake();else if(a==='an')toggleAnon(cur.id);else if(a==='dn')toggleDone(cur.id);else if(a==='au')setAudio();else $('#'+a).click()};
+  if(a==='sq'||a==='lk')openQ(a);else if(a==='hl')openHL();else if(a==='bm')toggleBM();else if(a==='bl')openBM();else if(a==='wl')openWL();else if(a==='rv')openReview();else if(a==='cm')openCmd();else if(a==='jb')jumpBack();else if(a==='aw')toggleAwake();else if(a==='an')toggleAnon(cur.id);else if(a==='dn')toggleDone(cur.id);else if(a==='au')setAudio();else $('#'+a).click()};
 async function doSearch(q){
   const my=++srTok,out=[],pop=$('#sr');closeAll();
   pop.innerHTML='<div class="field">searching…</div>';pop.classList.add('o');
@@ -1337,8 +1390,8 @@ async function doSearch(q){
       const items=book.spine.spineItems;
       for(let s=0;s<items.length&&out.length<300;s++){
         if(my!==srTok)return;
-        const it=items[s];
-        try{await it.load(book.load.bind(book));for(const r of it.find(q))out.push({loc:r.cfi,label:'ch.'+(s+1),ex:r.excerpt.trim()})}catch(e){}finally{it.unload()}
+        const it=items[s];if(epTxt[s]!=null&&!epTxt[s].includes(q.toLowerCase()))continue;
+        try{const el=await it.load(book.load.bind(book));if(el&&el.textContent!=null)epTxt[s]=el.textContent.toLowerCase();for(const r of it.find(q))out.push({loc:r.cfi,label:'ch.'+(s+1),ex:r.excerpt.trim()})}catch(e){}finally{it.unload()}
         pop.firstChild.textContent='searching… '+(s+1)+'/'+items.length}}
   }catch(e){}
   if(my!==srTok)return;
@@ -1350,7 +1403,7 @@ function renderSR(){
   p.querySelectorAll('a').forEach(a=>a.onclick=()=>gotoRes(+a.dataset.i,true))}
 function gotoRes(i,close){
   if(!SR.items.length)return;if(!SR.jumped){pushJump();SR.jumped=true}SR.i=(i+SR.items.length)%SR.items.length;const r=SR.items[SR.i];
-  if(cur.type==='pdf'){pg=r.loc;draw({edge:'start',reveal:true})}else goTo(r.loc).then(()=>sleep(100)).then(()=>flashHit(r.loc)).catch(()=>{});
+  if(cur.type==='pdf'){pg=r.loc;draw({edge:'start',reveal:true})}else goTo(r.loc).then(()=>flashHit(r.loc)).catch(()=>{}); // goTo resolves once the page has settled, so the 2s flash is all visible
   document.querySelectorAll('#sr a').forEach((a,j)=>a.classList.toggle('cur',j===SR.i));
   if(close)$('#sr').classList.remove('o')}
 sq.onkeydown=e=>{
