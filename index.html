@@ -330,7 +330,23 @@ function relayout(delay=140){
   rzT=setTimeout(async()=>{
     const a=ANCH||(LOC&&LOC.start&&LOC.start.cfi),b=BOX=measureBox();applyBox(b);
     try{rend.resize(b.w,b.h);await sleep(120);if(a)await rend.display(a)}catch(e){}
-    await sleep(60);laying=false;upd();hlSoon(100);pageSoon(300)},delay)}
+    await sleep(60);laying=false;
+    if(JMP&&LOC&&LOC.start){JMP=false;cur.pos=ANCH=LOC.start.cfi;cur.pu=Date.now();if(book.locations.length())cur.pct=book.locations.percentageFromCfi(cur.pos);putM(cur)} // a jump landed while relocated was muted: save it
+    upd();hlSoon(100);pageSoon(300)},delay)}
+/* epub jumps (search, contents, highlights, notes, :commands): the target becomes the anchor, so a relayout that is pending or running
+   (phone keyboard closing, resize) lands there instead of snapping back to the old page. epub.js picks the page before the chapter's
+   fonts are in, so once they are, check the target really is on screen and display it again if not */
+let JMP=false,goTok=0;
+async function goTo(t){
+  if(!rend)return;const my=++goTok;ANCH=t;if(laying)JMP=true;
+  try{await rend.display(t)}catch(e){return}
+  if(typeof t!=='string'||!t.startsWith('epubcfi('))return;
+  for(let i=0;i<2;i++){
+    await sleep(120);try{const c=rend.getContents()[0];if(c&&c.document.fonts)await c.document.fonts.ready}catch(e){}
+    while(laying&&my===goTok)await sleep(80);
+    if(!rend||my!==goTok||onPage(t))return;
+    try{await rend.display(t)}catch(e){return}}}
+function onPage(t){try{const l=rend.currentLocation()||rend.location;if(!l||!l.start||!l.end)return true;const C=new ePub.CFI();return C.compare(t,l.start.cfi)>=0&&C.compare(t,l.end.cfi)<=0}catch(e){return true}}
 const THEMES=['light','warm','calm','night','black'],oled=()=>S.theme==='night'||S.theme==='black',darkT=()=>oled()||S.theme==='calm';
 function setTheme(t){S.theme=t;root.dataset.theme=t;root.toggleAttribute('data-oled',oled());document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   $('meta[name=theme-color]').content=getComputedStyle(root).getPropertyValue('--bg').trim();oledShift();applyAll();save()}
@@ -567,7 +583,7 @@ async function openEpub(buf){
   rend.on('selected',onSelect);rend.on('rendered',()=>hlSoon(120));rend.on('resized',()=>hlSoon(150));
   rend.on('relocated',()=>{closeDef();hlSoon(250)});
   await rend.display(cur.pos||undefined);renderHL();pageSoon(800);
-  book.loaded.navigation.then(n=>{const t=$('#toc');const add=(items,l)=>items.forEach(i=>{const a=document.createElement('a');a.textContent=i.label.trim();a.style.paddingLeft=(8+l*14)+'px';a.onclick=()=>{pushJump();rend.display(i.href);closePops()};t.appendChild(a);TOCI.push({a,h:i.href});if(i.subitems)add(i.subitems,l+1)});add(n.toc,0)});
+  book.loaded.navigation.then(n=>{const t=$('#toc');const add=(items,l)=>items.forEach(i=>{const a=document.createElement('a');a.textContent=i.label.trim();a.style.paddingLeft=(8+l*14)+'px';a.onclick=()=>{pushJump();goTo(i.href);closePops()};t.appendChild(a);TOCI.push({a,h:i.href});if(i.subitems)add(i.subitems,l+1)});add(n.toc,0)});
   book.ready.then(()=>book.locations.generate(1200)).then(()=>{try{if(LOC&&LOC.start)cur.pct=book.locations.percentageFromCfi(LOC.start.cfi)}catch(e){}upd()}).catch(()=>{})}
 async function openPdf(buf){
   pdf=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;pg=Math.min(cur.pos||1,pdf.numPages);
@@ -833,7 +849,7 @@ function toggleFS(){
     if(req)req.call(el).catch(()=>toast('fullscreen blocked by the browser'));else toast('fullscreen not supported here')
   }else{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}}
 $('#zb').onclick=toggleFS;
-const jump=d=>{pushJump();if(cur.type==='pdf'){pg=d<0?1:pdf.numPages;draw({edge:'start'})}else rend.display(d<0?book.spine.first().href:book.spine.last().href)};
+const jump=d=>{pushJump();if(cur.type==='pdf'){pg=d<0?1:pdf.numPages;draw({edge:'start'})}else goTo(d<0?book.spine.first().href:book.spine.last().href)};
 
 /* keys: arrows + vim + space, t theme, +/- size, m menu, esc back */
 function key(e){
@@ -991,7 +1007,7 @@ function openHL(fid){
   closeAll();
   p.innerHTML='<div class="field"><b>'+items.length+' highlights</b> &middot; click to jump &middot; [x] delete &middot; esc close</div>'+(items.map(([id,x])=>'<a data-id="'+id+'"'+(id===fid?' class="cur"':'')+'><span>'+esc(x.pdf?'p.'+x.page:new Date(x.t).toLocaleDateString())+'</span> '+esc(x.text.length>140?x.text.slice(0,140)+'\u2026':x.text)+' <button data-del="'+id+'">[x]</button></a>').join('')||'<div class="field">none yet. select text, then press H</div>');
   p.classList.add('o');
-  p.querySelectorAll('a').forEach(a=>a.onclick=e=>{if(e.target.dataset.del)return;p.classList.remove('o');pushJump();const x=L[a.dataset.id];if(x.pdf){pg=x.page;draw({edge:'start',revealHl:a.dataset.id})}else rend.display(x.cfi)});
+  p.querySelectorAll('a').forEach(a=>a.onclick=e=>{if(e.target.dataset.del)return;p.classList.remove('o');pushJump();const x=L[a.dataset.id];if(x.pdf){pg=x.page;draw({edge:'start',revealHl:a.dataset.id})}else goTo(x.cfi)});
   p.querySelectorAll('button[data-del]').forEach(b=>b.onclick=e=>{e.stopPropagation();delHL(b.dataset.del)})}
 function delHL(id){const x=cur.hl[id];cur.hl[id]={...(x.pdf?{pdf:1,page:x.page}:{cfi:x.cfi}),t:x.t,del:true,u:Date.now()};putM(cur);renderHL();openHL();autoSync()}
 async function syncHL(){
@@ -1066,7 +1082,7 @@ function pushJump(){
   $('#jb').classList.add('o');clearTimeout(jbT);jbT=setTimeout(()=>$('#jb').classList.remove('o'),12000)}
 function jumpBack(){
   const l=JUMPS.pop();if(l==null){toast('nowhere to go back to');return}
-  if(cur.type==='pdf'){pg=l;draw({edge:'start'})}else rend.display(l);
+  if(cur.type==='pdf'){pg=l;draw({edge:'start'})}else goTo(l);
   if(!JUMPS.length)$('#jb').classList.remove('o')}
 
 /* footnotes: tapping a note link shows the note in place instead of jumping to the notes page */
@@ -1100,12 +1116,12 @@ async function showNote(a,href,c){
     const text=cl.textContent.replace(/\s+/g,' ').trim();if(!text)throw 0;
     const fb=c.window.frameElement.getBoundingClientRect(),rb=a.getBoundingClientRect();
     showFn(text,fb.left+rb.left+rb.width/2,fb.top+rb.bottom,go,fb.top+rb.top)
-  }catch(err){pushJump();rend.display(go)}                     // could not read the note: just go there
+  }catch(err){pushJump();goTo(go)}                     // could not read the note: just go there
   finally{if(sec)sec.unload()}}
 function showFn(text,x,y,go,yTop){
   const d=$('#fn');closeAll();
   d.innerHTML='<div class="hw"><b>note</b><span><button id="fng"><i class="k">&nbsp;</i>show in book</button><button onclick="closeAll()">&times;</button></span></div><div>'+esc(text.length>900?text.slice(0,900)+'\u2026':text)+'</div>';
-  placePop(d,x,y,yTop==null?y:yTop);$('#fng').onclick=()=>{closeAll();pushJump();rend.display(go)}}
+  placePop(d,x,y,yTop==null?y:yTop);$('#fng').onclick=()=>{closeAll();pushJump();goTo(go)}}
 
 /* keep the screen on while a book is open (screen wake lock), toggle with K */
 let wl=null,wlBusy=false;
@@ -1187,7 +1203,7 @@ const targetId=()=>{if(cur&&rd.style.display==='flex')return cur.id;const s=docu
 const targetBook=async()=>{const id=targetId();if(!id)return null;return cur&&id===cur.id&&rd.style.display==='flex'?cur:await getM(id)};
 function goPct(p){
   if(cur.type==='pdf'){pushJump();pg=Math.max(1,Math.min(pdf.numPages,Math.round(p/100*pdf.numPages)||1));draw({edge:'start'})}
-  else if(book.locations.length()){pushJump();rend.display(book.locations.cfiFromPercentage(Math.max(0,Math.min(1,p/100))))}
+  else if(book.locations.length()){pushJump();goTo(book.locations.cfiFromPercentage(Math.max(0,Math.min(1,p/100))))}
   else toast('the page map is still building, try again in a moment')}
 function goPage(n){if(cur.type!=='pdf')return toast('epubs have no fixed pages: use :42% or :ch 3');pushJump();pg=Math.max(1,Math.min(pdf.numPages,Math.round(n)));draw({edge:'start'})}
 /* audiobook time: m.ab = seconds (null = none), m.abu = last edit, synced newest-wins */
@@ -1229,7 +1245,7 @@ const CMDS=[
  {n:'percent',a:['pct'],u:'<n>',d:'go to n% of the book (:42% does the same)',f:a=>{if(needBook()){const n=num(a,0,100);if(n!=null)goPct(n)}}},
  {n:'chapter',a:['ch'],u:'<n>',d:'go to chapter n, as listed in the contents',f:a=>{if(!needBook())return;if(cur.type==='pdf'){const n=num(a,1,1e4);if(n==null)return;const o=OUTL[Math.round(n)-1];if(!o)return toast(OUTL.length?'this pdf has '+OUTL.length+' chapters':'this pdf has no contents list');pushJump();pg=o.p+1;draw({edge:'start'});return}
    const n=num(a,1,1e4);if(n==null)return;const toc=(book.navigation&&book.navigation.toc)||[],t=toc[Math.round(n)-1]||(!toc.length&&book.spine.get(Math.round(n)-1));
-   if(!t)return toast('this book has '+(toc.length||book.spine.spineItems.length)+' chapters');pushJump();rend.display(t.href)}},
+   if(!t)return toast('this book has '+(toc.length||book.spine.spineItems.length)+' chapters');pushJump();goTo(t.href)}},
  {n:'top',a:['start'],u:'',d:'go to the start',f:()=>{if(needBook())jump(-1)}},
  {n:'end',a:[],u:'',d:'go to the end',f:()=>{if(needBook())jump(1)}},
  {n:'back',a:['b'],u:'',d:'jump back to where you were',f:()=>{if(needBook())jumpBack()}},
@@ -1334,7 +1350,7 @@ function renderSR(){
   p.querySelectorAll('a').forEach(a=>a.onclick=()=>gotoRes(+a.dataset.i,true))}
 function gotoRes(i,close){
   if(!SR.items.length)return;if(!SR.jumped){pushJump();SR.jumped=true}SR.i=(i+SR.items.length)%SR.items.length;const r=SR.items[SR.i];
-  if(cur.type==='pdf'){pg=r.loc;draw({edge:'start',reveal:true})}else rend.display(r.loc).then(()=>sleep(250)).then(()=>flashHit(r.loc)).catch(()=>{});
+  if(cur.type==='pdf'){pg=r.loc;draw({edge:'start',reveal:true})}else goTo(r.loc).then(()=>sleep(100)).then(()=>flashHit(r.loc)).catch(()=>{});
   document.querySelectorAll('#sr a').forEach((a,j)=>a.classList.toggle('cur',j===SR.i));
   if(close)$('#sr').classList.remove('o')}
 sq.onkeydown=e=>{
